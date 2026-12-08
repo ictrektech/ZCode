@@ -89,6 +89,7 @@
 
   let signingIn;
   let refreshTimer;
+  let changingUser = false;
   function signIn(refresh = false) {
     if (signingIn) return signingIn;
     signingIn = (async () => {
@@ -124,7 +125,9 @@
   }
 
   function renew() {
+    if (changingUser) return;
     void signIn(true).catch(() => {
+      if (changingUser) return;
       clearTimeout(refreshTimer);
       refreshTimer = setTimeout(renew, 15_000);
     });
@@ -133,9 +136,34 @@
   window.zcodeVosReady = signIn();
   // Keep a rejection handled until the Web bundle attaches its own handler.
   window.zcodeVosReady.catch(() => {});
-  window.zcodeVosReady.then(() => {
+  async function reloadForNewAccount() {
+    changingUser = true;
+    document.documentElement.style.visibility = "hidden";
+    try {
+      await signingIn?.catch(() => {});
+      clearTimeout(refreshTimer);
+      await fetch(`${base}_vos/session`, {
+        method: "DELETE", signal: AbortSignal.timeout(5_000),
+      });
+    } finally {
+      window.location.reload();
+    }
+  }
+
+  window.zcodeVosReady.then(async () => {
     document.addEventListener("visibilitychange", () => {
       if (document.visibilityState === "visible") renew();
     });
-  }, () => {});
+    const platform = await getPlatform();
+    let subject;
+    try {
+      subject = (await bounded(platform.getState?.() ?? Promise.resolve(null)))?.user?.sub;
+    } catch {
+      // A later user-change event can still invalidate this browser session.
+    }
+    platform.broadcast?.on?.("user-change", ({ user }) => {
+      if (changingUser || (user && user.sub === subject)) return;
+      void reloadForNewAccount().catch(() => {});
+    });
+  }).catch(() => {});
 })();

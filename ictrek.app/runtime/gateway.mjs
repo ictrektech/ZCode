@@ -194,6 +194,16 @@ const web = createServer(async (req, res) => {
     const path = url.pathname.slice(base.length);
     if (req.method === "GET" && path === "_vos/health") return json(res, 200, { status: "ok" });
     if (req.method === "POST" && path === "_vos/session") return await login(req, res);
+    if (req.method === "DELETE" && path === "_vos/session") {
+      if (!browserOriginAllowed(req)) return json(res, 403, { error: "invalid_origin_or_content_type" });
+      revoke(sessionId(req));
+      const secure = req.headers["x-forwarded-proto"] === "https" ? "; Secure" : "";
+      res.writeHead(204, {
+        "cache-control": "no-store",
+        "set-cookie": `zcode_vos=; Path=${base}; HttpOnly; SameSite=Strict; Max-Age=0${secure}`,
+      });
+      return res.end();
+    }
     if (req.method !== "GET") return json(res, 405, { error: "method_not_allowed" });
     if (path === "_vos/bridge.js" || path === "" || path === "_vos/help") {
       const lang = url.searchParams.get("lang") === "en" ? "en" : "zh-CN";

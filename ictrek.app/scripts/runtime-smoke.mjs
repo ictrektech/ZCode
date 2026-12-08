@@ -90,5 +90,14 @@ if (process.argv[2] === "fixture") {
     });
   }
   assert.equal((await get("api/rpc-host-capability", b)).status, 404);
+  const endSession = requestOrigin => fetch(url + "_vos/session", {
+    method: "DELETE", headers: { origin: requestOrigin, cookie: b },
+  });
+  assert.equal((await endSession("https://example.invalid")).status, 403);
+  assert.equal((await get("api/server-info", b)).status, 200);
+  const ended = await endSession(origin);
+  assert.equal(ended.status, 204);
+  assert.match(ended.headers.get("set-cookie"), /Max-Age=0/);
+  assert.equal((await get("api/server-info", b)).status, 401);
   console.log("ZCode VOS gateway smoke passed");
 }

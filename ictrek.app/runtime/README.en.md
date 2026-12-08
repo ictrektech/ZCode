@@ -11,7 +11,7 @@ The project's files and workspace use the storage location selected when
 installing the app. Review the scope of the project menu's data cleanup and
 save any files you need to keep.
 
-Open the plugin store from Settings to browse or install plugins. Ask for the
+Open **Plugin Marketplace** from the workspace sidebar to browse or install plugins. Ask for the
 documents in VOS **My Documents** to use the bundled `vos-office` skill. This
 requires V-Office and access for the active VOS account.
 
@@ -40,3 +40,6 @@ requires a same-origin Origin. `GET /_vos/health` returns `{"status":"ok"}`
 without authentication. The V-Scheduler model proxy and V-Office skill use an
 internal account runtime credential. The gateway applies the active VOS
 account's permissions. Third-party providers use the existing ZCode settings.
+
+
+`DELETE /_vos/session` at the same base ends the current browser session, closes its WebSockets and clears the cookie. Send a same-origin `Origin` and the cookie when present. The endpoint takes no body. It returns HTTP 204 even when the session has already expired, or HTTP 403 with `{"error":"invalid_origin_or_content_type"}` for a foreign or missing Origin. Changing accounts or signing out in VOS triggers this operation. Projects, provider configuration and bot data belong to the VOS account that created them.

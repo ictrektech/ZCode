@@ -9,7 +9,7 @@
 工作区保存在应用安装时选择的 VOS 存储位置。使用项目菜单中的数据
 清理操作前，请先确认删除范围并保存需要保留的文件。
 
-从设置的插件商店中浏览或安装插件。在任务里请求列出 VOS「我的文档」
+从工作区左侧的「插件市场」浏览或安装插件。在任务里请求列出 VOS「我的文档」
 可以使用自带的 `vos-office` 技能。此功能需要安装 V-Office，并且当前
 VOS 账户可访问它。
 
@@ -34,3 +34,6 @@ ZCode Web 使用，要求同一 Cookie，且 WebSocket 要求同源 Origin。
 `GET /_vos/health` 无需登录，返回 `{"status":"ok"}`。V-Scheduler
 模型请求与 V-Office 技能使用账户运行时的内部凭据，由应用转交同一
 VOS 账户的权限。第三方供应商仍通过 ZCode 的既有接口配置。
+
+
+同一应用地址下的 `DELETE /_vos/session` 结束当前浏览器会话、关闭关联 WebSocket 并清除 Cookie。请求不带正文，须带同源 `Origin` 和已有 Cookie。会话已过期时也返回 HTTP 204；缺少 Origin 或 Origin 不匹配时返回 HTTP 403 和 `{"error":"invalid_origin_or_content_type"}`。VOS 切换账户或退出登录时会调用此接口。项目、模型供应商配置和机器人数据归创建它们的 VOS 账户。
