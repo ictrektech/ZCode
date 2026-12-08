@@ -29,7 +29,8 @@ From a conversation, ask zcode to list My Documents in V-Office, search a named
 HybRAG knowledge base, list Image Studio models, browse AI Album, or list
 PhotoCraft storage volumes. These integrations use the current VOS account and
 require the corresponding app to be installed and available to that account.
-For MCP tools, look for **vos-mcphub** in the MCP server list. The entry connects
+For MCP tools, open **Settings → MCP Servers**, then choose **User** in the scope
+menu to find **vos-mcphub**. The entry connects
 to the MCPHub installed on this VOS and uses the tools your account can access.
 
 Choose **Manage Bots** to pair Feishu, Lark, Telegram or Weixin and select the

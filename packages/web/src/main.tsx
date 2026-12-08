@@ -1907,6 +1907,18 @@ async function bootstrapWebApp() {
       onClose: () => {},
     });
     const platform = createWebPlatform();
+    if (vosBase) {
+      platform.loadMcpFromUserDirectory = (request) =>
+        services.mcpSyncService.loadMcpFromUserDirectory(request);
+      platform.saveMcpToUserDirectory = async (request) => {
+        try {
+          await services.mcpSyncService.saveMcpToUserDirectory(request);
+          return { success: true };
+        } catch (error) {
+          return { success: false, error: error instanceof Error ? error.message : String(error) };
+        }
+      };
+    }
     document.title = "ZCode - Web + Server";
 
     root.render(

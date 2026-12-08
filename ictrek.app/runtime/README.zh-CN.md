@@ -24,8 +24,8 @@ ZCode Sites 服务发布网站。
 
 在对话中可请 zcode 列出 V-Office「我的文档」、搜索指定 HybRAG
 知识库、查看 Image Studio 模型、浏览 AI Album 或列出 PhotoCraft
-存储卷。对应 VOS 应用需要已安装，且当前账户有访问权限。在 MCP 服务器列表
-中可找到「vos-mcphub」，它连接本机 VOS 的 MCPHub，并使用当前账户可访问的工具。
+存储卷。对应 VOS 应用需要已安装，且当前账户有访问权限。打开「设置 → MCP 服务器」，在范围菜单中
+选择「用户」，即可找到「vos-mcphub」，它连接本机 VOS 的 MCPHub，并使用当前账户可访问的工具。
 
 在「管理机器人」中配对飞书、Lark、Telegram 或微信，并设定机器人可用
 的工作区。使用 V-Scheduler 的机器人在账户会话过期或应用重启后，需要从
