@@ -4,6 +4,8 @@ x-zcode: &zcode
   security_opt: [seccomp:unconfined, apparmor:unconfined]
   volumes:
     - ${VOS_APP_STORAGE_PATH}/data:/data
+    # The VOS operations gateway owns this socket. The account jail has a fresh /run.
+    - /var/run/docker.sock:/run/zcode-ops/docker.sock:ro
   networks:
     vos_default:
       aliases: [zcode]

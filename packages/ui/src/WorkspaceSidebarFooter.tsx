@@ -51,6 +51,11 @@ import { useZCodeStore } from "@/store/StoreProvider.js";
 import { normalizeInterfaceMode } from "@/lib/interfaceMode.js";
 import type { Theme } from "@/useTheme.js";
 import { BotsDialog } from "@/BotsDialog.js";
+import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog.js";
+import { VosOpsSection } from "@/vos-operations/index.js";
+import { MarkdownPreviewContent } from "@/previewPaneMarkdownContent.js";
+import { setPendingSettingsSectionIntent } from "@/lib/settingsNavigation.js";
+import { useTabStore } from "@/store/TabStoreProvider.js";
 import { WorkspaceWebRemoteControlTrigger } from "@/WorkspaceWebRemoteControlTrigger.js";
 import {
   WorkspaceSidebarFooterPlanBadge,
@@ -59,6 +64,43 @@ import {
 } from "@/WorkspaceSidebarFooterUsageSummary.js";
 
 const VOS_BOT_PROVIDERS: readonly BotProvider[] = ["feishu", "lark", "telegram", "weixin"];
+
+function VosGuideDialog({ onClose }: { onClose: () => void }) {
+  const { locale, intl } = useZCodeIntl();
+  const chinese = locale === "zh-CN";
+  const [guide, setGuide] = useState<string | null>(null);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    void fetch(`/app/com.ictrek.zcode/_vos/help?lang=${chinese ? "zh-CN" : "en"}`, {
+      signal: controller.signal,
+    }).then((response) => {
+      if (!response.ok) throw new Error("Guide unavailable");
+      return response.text();
+    }).then(setGuide).catch(() => {
+      if (!controller.signal.aborted) {
+        setGuide(chinese ? "无法加载文档。请关闭后重试。" : "Could not load the guide. Close it and try again.");
+      }
+    });
+    return () => controller.abort();
+  }, [chinese]);
+
+  return (
+    <Dialog open onOpenChange={(open) => { if (!open) onClose(); }}>
+      <DialogContent className="flex h-[min(80vh,48rem)] max-w-[min(92vw,54rem)] flex-col overflow-hidden">
+        <DialogTitle>{chinese ? "VOS 使用与 API 文档" : "VOS Guide and API"}</DialogTitle>
+        <DialogDescription className="sr-only">
+          {chinese ? "zcode 的 VOS 集成与接口说明" : "zcode VOS integration and API reference"}
+        </DialogDescription>
+        <div className="min-h-0 flex-1">
+          {guide === null
+            ? <p role="status">{intl.formatMessage({ id: "common.loading" })}</p>
+            : <MarkdownPreviewContent content={guide} />}
+        </div>
+      </DialogContent>
+    </Dialog>
+  );
+}
 
 const DESKTOP_ZOOM_MIN_LEVEL = -3;
 const DESKTOP_ZOOM_MAX_LEVEL = 5;
@@ -136,6 +178,14 @@ export const WorkspaceSidebarFooter = memo(function WorkspaceSidebarFooterCompon
 }) {
   const { intl, locale, systemLocaleSource } = useZCodeIntl();
   const [botsOpen, setBotsOpen] = useState(false);
+  const [guideOpen, setGuideOpen] = useState(false);
+  const [opsOpen, setOpsOpen] = useState(false);
+  const openSettingsTab = useTabStore((state) => state.openSettingsTab);
+  const vos = systemLocaleSource === "vos";
+  const openModelSettings = () => {
+    setPendingSettingsSectionIntent("modelProvider");
+    openSettingsTab();
+  };
   const platform = usePlatform();
   const openRewards = useOpenRewards();
   const interfaceMode = useZCodeStore((state) => state.interfaceMode);
@@ -144,7 +194,7 @@ export const WorkspaceSidebarFooter = memo(function WorkspaceSidebarFooterCompon
   const zoomOutShortcutLabel = useShortcutCommandLabel("zoomOut");
   const resetZoomShortcutLabel = useShortcutCommandLabel("resetZoom");
   const isRestoringOAuthSession = useZCodeStore((state) => state.isRestoringOAuthSession);
-  const profileBadge = getSidebarProfileBadge(user, intl.formatMessage);
+  const profileBadge = vos ? (locale === "zh-CN" ? "模型连接" : "Model connections") : getSidebarProfileBadge(user, intl.formatMessage);
   const avatarFallbackText = getAvatarFallbackText(user);
   const avatarKey = user?.avatarUrl ?? user?.id ?? "guest";
   const showAuthRestoreLoading = !user && isRestoringOAuthSession;
@@ -241,8 +291,22 @@ export const WorkspaceSidebarFooter = memo(function WorkspaceSidebarFooterCompon
       {systemLocaleSource === "vos" && botsOpen ? (
         <BotsDialog open={botsOpen} onOpenChange={setBotsOpen} allowedProviders={VOS_BOT_PROVIDERS} />
       ) : null}
+      {vos && guideOpen ? <VosGuideDialog onClose={() => setGuideOpen(false)} /> : null}
+      {vos && opsOpen ? (
+        <Dialog open onOpenChange={setOpsOpen}>
+          <DialogContent className="flex h-[min(85vh,54rem)] max-w-[min(94vw,65rem)] flex-col overflow-hidden">
+            <DialogTitle>{locale === "zh-CN" ? "VOS 运维" : "VOS operations"}</DialogTitle>
+            <DialogDescription className="sr-only">
+              {locale === "zh-CN" ? "诊断 VOS 应用和计算节点" : "Diagnose VOS applications and compute nodes"}
+            </DialogDescription>
+            <div className="min-h-0 flex-1 overflow-auto">
+              <VosOpsSection />
+            </div>
+          </DialogContent>
+        </Dialog>
+      ) : null}
       <div className="flex min-w-0 gap-2">
-        <DropdownMenu open={profileMenuOpen} onOpenChange={setProfileMenuOpen}>
+        <DropdownMenu open={profileMenuOpen} onOpenChange={setProfileMenuOpen} modal={!vos}>
           <DropdownMenuTrigger asChild>
             {/* Bugfix: 头像和 Login 之前直接绑定到登录动作，导致用户无法从这里打开偏好设置。
               现在把这一块改成统一的设置菜单入口，登录/退出留在菜单项里，交互职责更清晰。 */}
@@ -333,13 +397,24 @@ export const WorkspaceSidebarFooter = memo(function WorkspaceSidebarFooterCompon
                 {intl.formatMessage({ id: "webRemoteControl.botChannel.manageBots" })}
               </DropdownMenuItem>
             ) : null}
-            {systemLocaleSource === "vos" ? (
-              <DropdownMenuItem asChild>
-                <a href={`/app/com.ictrek.zcode/_vos/help?lang=${locale === "zh-CN" ? "zh-CN" : "en"}`}
-                   target="_blank" rel="noopener noreferrer">
+            {vos ? (
+              <>
+                <DropdownMenuItem onSelect={() => {
+                  if (settingsButtonMode === "back") openModelSettings();
+                  else window.requestAnimationFrame(() => window.dispatchEvent(new Event("zcode:vos:choose-model")));
+                }}>
+                  {locale === "zh-CN" ? "选择 V-Scheduler 模型" : "Choose a V-Scheduler model"}
+                </DropdownMenuItem>
+                <DropdownMenuItem onSelect={openModelSettings}>
+                  {locale === "zh-CN" ? "添加第三方模型供应商" : "Add a third-party provider"}
+                </DropdownMenuItem>
+                <DropdownMenuItem onSelect={() => setOpsOpen(true)}>
+                  {locale === "zh-CN" ? "VOS 运维" : "VOS operations"}
+                </DropdownMenuItem>
+                <DropdownMenuItem onSelect={() => setGuideOpen(true)}>
                   {locale === "zh-CN" ? "VOS 使用与 API 文档" : "VOS Guide and API"}
-                </a>
-              </DropdownMenuItem>
+                </DropdownMenuItem>
+              </>
             ) : null}
             <DropdownMenuSub>
               <DropdownMenuSubTrigger>
@@ -464,7 +539,7 @@ export const WorkspaceSidebarFooter = memo(function WorkspaceSidebarFooterCompon
                 </Badge>
               </DropdownMenuItem>
             ) : null}
-            {onLogin && !user ? (
+            {onLogin && !user && !vos ? (
               <>
                 <DropdownMenuSeparator />
                 <DropdownMenuItem onSelect={onLogin} data-testid={TID_LOGIN_MENU_ITEM}>

@@ -2364,6 +2364,11 @@ class NodeMcpAdapter implements McpPort {
     );
     if (config.type === "http") {
       const officialAuthFetch = this.createOfficialAuthFetch(config, serverName, generation);
+      const vosOrigin = process.env["ZCODE_VOS_CAPABILITY_URL"];
+      const vosKey = process.env["ZCODE_VOS_CAPABILITY"];
+      const headers = vosKey && vosOrigin && [`${vosOrigin}/mcphub/mcp`, `${vosOrigin}/photocraft/mcp`].includes(config.url)
+        ? { ...config.headers, Authorization: `Bearer ${vosKey}` }
+        : config.headers;
       return {
         transport: new StreamableHTTPClientTransport(new URL(config.url), {
           // 官方鉴权路径下 authProvider 必为 undefined：不落 OAuth 凭据、
@@ -2372,7 +2377,7 @@ class NodeMcpAdapter implements McpPort {
           fetch: officialAuthFetch
             ? countNetworkFailures(officialAuthFetch, onNetworkFailures)
             : fetch,
-          requestInit: config.headers ? { headers: config.headers } : undefined,
+          requestInit: headers ? { headers } : undefined,
           // GET 事件流中断不代表 MCP session 失效；SDK 只恢复该流，保留并行 POST。
         }),
       };

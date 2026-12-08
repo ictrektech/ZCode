@@ -16,9 +16,12 @@ try {
   if (error.code !== "EEXIST") throw error;
 }
 JS
-if [[ ! -e "$HOME/.zcode/skills/vos-office" && ! -L "$HOME/.zcode/skills/vos-office" ]]; then
-  ln -s "$distribution/vos-skills/vos-office" "$HOME/.zcode/skills/vos-office"
-fi
+for skill in vos-office vos-hybrag vos-image-studio vos-album vos-photocraft; do
+  if [[ ! -e "$HOME/.zcode/skills/$skill" && ! -L "$HOME/.zcode/skills/$skill" ]]; then
+    ln -s "$distribution/vos-skills/$skill" "$HOME/.zcode/skills/$skill"
+  fi
+done
+node "$distribution/vos/seed-mcphub.mjs"
 export ZCODE_DATA_BASE_DIR="$HOME"
 export ZCODE_SERVER_WORKSPACE="$HOME/workspace"
 export ZCODE_SERVER_HOST="$VH_TENANT_IP"

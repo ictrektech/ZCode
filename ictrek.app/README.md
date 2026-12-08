@@ -8,7 +8,10 @@ includes the durable account registry, workspace files and ZCode settings.
 The account registry, tenant confinement, PKCE fallback, model classification,
 App Store tunnel and dependency resolver are adapted from ictrektech/v-harness
 at commit `0f62283190` under its MIT license. The V-Office skill follows the
-same approach of applying the current user's credential at the gateway.
+same approach of applying the current user's credential at the gateway. The
+[VOS guide](runtime/README.en.md) covers the model connection menu, marketplace
+plugins, and links to MCPHub, HybRAG, Image Studio, AI Album and PhotoCraft.
+The guide also opens from inside the app.
 
 ## Release
 

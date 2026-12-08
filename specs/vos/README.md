@@ -49,3 +49,13 @@ Provider credentials and bot state remain in the tenant data directory.
 A bot using a Scheduler model needs a valid VOS session. A third-party model
 uses its configured provider credentials. The workspace process starts when
 its owner opens ZCode and survives closing the tab until the app restarts.
+
+## Plugin and service integration
+
+Open the VOS guide and model-connection actions from the account menu inside
+zcode. Plugins from the marketplace use the normal zcode plugin installation
+path. VOS service skills use the account gateway for V-Office, HybRAG, Image
+Studio, AI Album and PhotoCraft. The app creates one MCPHub Streamable HTTP
+entry per account. Its capability credential and any downstream credential
+exchange stay within the account runtime. The HTTP session and WebSocket
+contracts remain the same.

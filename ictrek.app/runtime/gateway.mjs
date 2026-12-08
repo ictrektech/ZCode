@@ -9,13 +9,16 @@ import { tenantLoopback } from "./addressing.mjs";
 import { upsertUser } from "./users.mjs";
 import { verifyVosToken } from "./vos-auth.mjs";
 import { schedulerModels } from "./scheduler-models.mjs";
+import { vosAppTarget } from "./vos-apps.mjs";
+import { createVosOps, OPS_PATH } from "./vos-ops.mjs";
 
 const base = "/app/com.ictrek.zcode/";
 const distribution = "/usr/local/lib/zcode";
 const storage = "/data/accounts";
 const internalPort = Number(process.env.ZCODE_CAPABILITY_PORT ?? 8081);
 const scheduler = process.env.V_SCHEDULER_URL ?? "http://v-scheduler:8080";
-const office = process.env.VOS_OFFICE_URL ?? "http://v-office-storage:5000";
+const mcphub = process.env.VOS_MCPHUB_URL ?? "http://mcphub:3000/app/com.ictrek.mcphub";
+const hybrag = process.env.VOS_HYBRAG_URL ?? "http://hybrag-app:8080";
 const sessions = new Map();
 const tenants = new Map();
 
@@ -187,11 +190,37 @@ function transport(runtime, req, path, headers, callback) {
   }, callback);
 }
 
+const opsRoutes = {
+  GET: new Set(["inventory", "status", "logs", "app-logs", "diagnose", "nodes", "nodes/apps",
+    "nodes/diagnose", "backends", "backend-diagnose", "backend-logs", "deployments", "issues"]),
+  POST: new Set(["authorize", "close", "preview", "execute"]),
+};
+
+const ops = createVosOps({
+  sessionFor(req) {
+    const session = sessionFor(req);
+    return session && { sid: sessionId(req), subject: session.record.subject, token: session.token };
+  },
+  tokenFor: session => session.token,
+  userinfoUrl: () => process.env.VOS_OIDC_USERINFO_URL ?? "http://172.17.0.1:8105/v1000/oauth2/userinfo",
+  async readBody(req) {
+    const chunks = [];
+    let length = 0;
+    for await (const chunk of req) {
+      length += chunk.length;
+      if (length > 16_384) throw new Error("VOS operations request is too large");
+      chunks.push(chunk);
+    }
+    return JSON.parse(Buffer.concat(chunks));
+  },
+  respond: json,
+});
+
 const web = createServer(async (req, res) => {
   try {
     const url = new URL(req.url, "http://localhost");
     if (!url.pathname.startsWith(base)) return json(res, 404, { error: "not_found" });
-    const path = url.pathname.slice(base.length);
+    const path = decodeURIComponent(url.pathname.slice(base.length));
     if (req.method === "GET" && path === "_vos/health") return json(res, 200, { status: "ok" });
     if (req.method === "POST" && path === "_vos/session") return await login(req, res);
     if (req.method === "DELETE" && path === "_vos/session") {
@@ -204,6 +233,19 @@ const web = createServer(async (req, res) => {
       });
       return res.end();
     }
+    if (path.startsWith("_vos/ops/")) {
+      if (req.method !== "GET" && req.method !== "POST") {
+        return json(res, 405, { error: "method_not_allowed" });
+      }
+      if (req.method === "POST" && (!browserOriginAllowed(req) ||
+          req.headers["content-type"] !== "application/json")) {
+        return json(res, 403, { error: "invalid_origin_or_content_type" });
+      }
+      const operation = path.slice("_vos/ops/".length);
+      if (!opsRoutes[req.method].has(operation)) return json(res, 404, { error: "not_found" });
+      url.pathname = OPS_PATH + "/" + operation;
+      return await ops(req, res, url);
+    }
     if (req.method !== "GET") return json(res, 405, { error: "method_not_allowed" });
     if (path === "_vos/bridge.js" || path === "" || path === "_vos/help") {
       const lang = url.searchParams.get("lang") === "en" ? "en" : "zh-CN";
@@ -214,7 +256,7 @@ const web = createServer(async (req, res) => {
     }
     const session = sessionFor(req);
     if (!session && path === "api/server-info") return json(res, 401, { error: "vos_session_required" });
-    if (path !== "api/server-info" && !/^[\w.-]+(?:\/[\w.-]+)*$/.test(path)) {
+    if (path !== "api/server-info" && !/^[\w.@-]+(?:\/[\w.@-]+)*$/.test(path)) {
       return json(res, 404, { error: "not_found" });
     }
     if (path !== "api/server-info") {
@@ -287,7 +329,37 @@ web.on("upgrade", async (req, socket, head) => {
 });
 
 const inferencePaths = new Set(["/v1/chat/completions", "/v1/responses", "/v1/messages"]);
-const officePaths = new Set(["/api/v1/health", "/api/v1/me", "/api/v1/files"]);
+const hybragReadPaths = /^\/api\/v1\/(?:knowledge-bases(?:\/[a-zA-Z0-9_-]+(?:\/knowledge(?:\/folders)?)?)?|knowledge\/[a-zA-Z0-9_-]+(?:\/preview)?|chunks\/[a-zA-Z0-9_-]+|models)$/;
+
+async function getHybragToken(runtime, vosToken) {
+  const cached = runtime.hybragExchange;
+  if (cached?.vosToken === vosToken && cached.expires > Date.now()) return cached.promise;
+  const exchange = {
+    vosToken,
+    expires: Date.now() + 300_000,
+    promise: (async () => {
+      const response = await fetch(`${hybrag}/api/v1/auth/vos-token-exchange`, {
+        method: "POST",
+        headers: { authorization: `Bearer ${vosToken}`, accept: "application/json" },
+        redirect: "error",
+        signal: AbortSignal.timeout(25_000),
+      });
+      if ([401, 403].includes(response.status)) return undefined;
+      if (!response.ok) throw new Error("HybRAG token exchange failed");
+      const { token } = await response.json();
+      return typeof token === "string" && token ? token : undefined;
+    })(),
+  };
+  runtime.hybragExchange = exchange;
+  try {
+    return await exchange.promise;
+  } finally {
+    // Failed exchanges should be retried on the next request.
+    const token = await exchange.promise.catch(() => undefined);
+    if (!token && runtime.hybragExchange === exchange) delete runtime.hybragExchange;
+  }
+}
+
 const capabilities = createServer(async (req, res) => {
   try {
     const key = req.headers.authorization?.replace(/^Bearer /, "") ?? req.headers["x-api-key"];
@@ -296,6 +368,9 @@ const capabilities = createServer(async (req, res) => {
     if (!token) return json(res, 401, { error: "vos_session_required" });
     const url = new URL(req.url, "http://localhost");
     let destination;
+    let upstreamBearer = token;
+    let streamableMcp = false;
+    let albumKey;
     if (req.method === "GET" && url.pathname === "/v1/models") {
       const payload = await fetch(`${scheduler}/api/v1/models`, {
         headers: { authorization: `Bearer ${token}` }, signal: AbortSignal.timeout(15_000), redirect: "error",
@@ -305,27 +380,63 @@ const capabilities = createServer(async (req, res) => {
     }
     if (req.method === "POST" && inferencePaths.has(url.pathname)) {
       destination = `${scheduler}${url.pathname}${url.search}`;
-    } else if (req.method === "GET" && url.pathname.startsWith("/office/") && officePaths.has(url.pathname.slice(7))) {
-      destination = `${office}${url.pathname.slice(7)}`;
+    } else if (url.pathname === "/mcphub/mcp" && ["POST", "GET", "DELETE"].includes(req.method)) {
+      destination = `${mcphub}/mcp`;
+      streamableMcp = true;
+    } else if (url.pathname.startsWith("/hybrag/")) {
+      const path = url.pathname.slice("/hybrag".length);
+      if (!((req.method === "GET" && hybragReadPaths.test(path)) ||
+        (req.method === "POST" && path === "/api/v1/knowledge-search"))) {
+        return json(res, 404, { error: "capability_not_found" });
+      }
+      upstreamBearer = await getHybragToken(runtime, token);
+      if (!upstreamBearer) return json(res, 401, { error: "hybrag_identity_unavailable" });
+      destination = `${hybrag}${path}${url.search}`;
     } else {
-      return json(res, 404, { error: "capability_not_found" });
+      const app = await vosAppTarget(url, req.method, runtime, token);
+      if (!app) return json(res, 404, { error: "capability_not_found" });
+      if (app.error) return json(res, app.status, { error: app.error });
+      destination = app.destination;
+      streamableMcp = app.streamableMcp === true;
+      if (app.usePlatformBearer === false) upstreamBearer = undefined;
+      albumKey = app.albumKey;
     }
+    const carriesBody = req.method === "POST" || req.method === "PUT" || req.method === "PATCH";
+    const mcpHeaders = Object.fromEntries(
+      ["mcp-session-id", "mcp-protocol-version", "last-event-id"]
+        .flatMap(name => streamableMcp && typeof req.headers[name] === "string" ? [[name, req.headers[name]]] : []),
+    );
     const abort = new AbortController();
     res.on("close", () => abort.abort());
     const response = await fetch(destination, {
       method: req.method, redirect: "error",
       headers: {
-        authorization: `Bearer ${token}`,
-        ...(req.method === "POST" ? { "content-type": "application/json" } : {}),
+        ...(upstreamBearer ? { authorization: `Bearer ${upstreamBearer}` } : {}),
+        ...(albumKey ? { "x-api-key": albumKey } : {}),
+        ...mcpHeaders,
+        ...(streamableMcp ? { accept: req.headers.accept ?? "application/json, text/event-stream" } : {}),
+        ...(carriesBody ? { "content-type": req.headers["content-type"] ?? "application/json" } : {}),
+        ...(req.headers["if-match"] ? { "if-match": req.headers["if-match"] } : {}),
         ...(req.headers["anthropic-version"] ? { "anthropic-version": req.headers["anthropic-version"] } : {}),
         ...(req.headers["anthropic-beta"] ? { "anthropic-beta": req.headers["anthropic-beta"] } : {}),
       },
-      ...(req.method === "POST" ? { body: req, duplex: "half" } : {}),
-      signal: AbortSignal.any([abort.signal, AbortSignal.timeout(300_000)]),
+      ...(carriesBody ? { body: req, duplex: "half" } : {}),
+      signal: streamableMcp ? abort.signal : AbortSignal.any([abort.signal, AbortSignal.timeout(300_000)]),
     });
-    res.writeHead(response.status, {
+    const reply = {
       "content-type": response.headers.get("content-type") ?? "application/json", "cache-control": "no-store",
-    });
+    };
+    for (const name of ["content-disposition", "etag", "last-modified"]) {
+      const value = response.headers.get(name);
+      if (value) reply[name] = value;
+    }
+    if (streamableMcp) {
+      for (const name of ["mcp-session-id", "mcp-protocol-version"]) {
+        const value = response.headers.get(name);
+        if (value) reply[name] = value;
+      }
+    }
+    res.writeHead(response.status, reply);
     if (response.body) await pipeline(Readable.fromWeb(response.body), res);
     else res.end();
   } catch {

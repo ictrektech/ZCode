@@ -908,6 +908,15 @@ function V4ComposerModelControlsImpl({
     setPendingSettingsSectionIntent("modelProvider");
     openSettingsTab();
   }, [openSettingsTab]);
+  useEffect(() => {
+    if (!isWorkspaceVisible) return;
+    const selectModel = () => {
+      if (modelSelectGroups.length > 0) handleOpenModelMenuShortcut();
+      else handleOpenModelProviderSettings();
+    };
+    window.addEventListener("zcode:vos:choose-model", selectModel);
+    return () => window.removeEventListener("zcode:vos:choose-model", selectModel);
+  }, [isWorkspaceVisible, modelSelectGroups.length, handleOpenModelMenuShortcut, handleOpenModelProviderSettings]);
   const showManageModelsAction = shouldShowManageModelsAction(handleOpenModelProviderSettings);
   const manageModelsLabel = intl.formatMessage({
     id: "chat.toolbar.model.manageModels",

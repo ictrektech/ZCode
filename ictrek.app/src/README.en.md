@@ -1,24 +1,40 @@
 # zcode __APP_VERSION__
 
-Open zcode from the VOS App Drawer. It signs in using the active VOS account.
-Choose an authorized V-Scheduler model from the workspace model picker, or add
-a third-party provider in **Settings → Model Providers**. The V-Scheduler list
-follows the account's model permissions. Sign in separately from the account
-menu when you need an official ZCode service.
+Open zcode from the VOS App Drawer. It uses the active VOS account.
+From **Model connections**, choose **Choose a V-Scheduler model** to open the
+workspace model picker, or **Add a third-party provider** to open the provider
+settings and select a preset or enter a custom endpoint and model. V-Scheduler
+only lists models available to your VOS account. Open **VOS Guide and API**
+from the same menu to read this guide inside zcode.
 
 Choose **Follow VOS** or a fixed language in **Settings → General → Language**.
-The project's files and workspace use the storage location selected when
-installing the app. Review the scope of the project menu's data cleanup and
-save any files you need to keep.
+Projects use the VOS storage selected when the app was installed. The project
+menu lets you remove project data. Review the selected scope before confirming.
 
-Open **Plugin Marketplace** from the workspace sidebar to browse or install plugins. Ask for the
-documents in VOS **My Documents** to use the bundled `vos-office` skill. This
-requires V-Office and access for the active VOS account.
+## Plugins and VOS apps
 
-Choose **Manage Bots** from the account menu to configure Feishu, Lark,
-Telegram or Weixin. After pairing, select the workspaces the bot may use.
-A bot using V-Scheduler needs an active VOS session. After restarting the app,
-open zcode from VOS to start your account runtime.
+Open **Plugin Marketplace** from the workspace sidebar. PDF, Word, spreadsheets,
+and presentations use the bundled document plugins. Excalidraw and the Craft
+editors install through the marketplace and run inside zcode. PhotoCraft's
+marketplace editor and the separate VOS PhotoCraft storage integration have
+independent configuration.
+
+Jupyter requires a reachable Jupyter Server and a Python kernel to run cells.
+Typst Workbench needs the Typst executable in its runtime. The published KiCad
+plugin targets macOS KiCad 10. Zotero expects a local Zotero application.
+GitHub and GitLab skills require their respective CLI and service authorization.
+Publishing through the ZCode Sites plugin uses the ZCode Sites service.
+
+From a conversation, ask zcode to list My Documents in V-Office, search a named
+HybRAG knowledge base, list Image Studio models, browse AI Album, or list
+PhotoCraft storage volumes. These integrations use the current VOS account and
+require the corresponding app to be installed and available to that account.
+For MCP tools, look for **vos-mcphub** in the MCP server list. The entry connects
+to the MCPHub installed on this VOS and uses the tools your account can access.
+
+Choose **Manage Bots** to pair Feishu, Lark, Telegram or Weixin and select the
+workspaces a bot may use. For bots using V-Scheduler, reopen zcode from VOS if
+the account session expires or the app restarts.
 
 ## API
 
@@ -43,3 +59,23 @@ account's permissions. Third-party providers use the existing ZCode settings.
 
 
 `DELETE /_vos/session` at the same base ends the current browser session, closes its WebSockets and clears the cookie. Send a same-origin `Origin` and the cookie when present. The endpoint takes no body. It returns HTTP 204 even when the session has already expired, or HTTP 403 with `{"error":"invalid_origin_or_content_type"}` for a foreign or missing Origin. Changing accounts or signing out in VOS triggers this operation. Projects, provider configuration and bot data belong to the VOS account that created them.
+
+## VOS operations console
+
+From **Model connections → VOS operations**, a VOS system administrator chooses **Authorize diagnostics**. Review app status, logs, port ownership, compute-node diagnostics and deployment issues. Preview a repair, review the target and confirm within 60 seconds. Select **End diagnostics** or close the panel to revoke access.
+
+The browser API is relative to `/app/com.ictrek.zcode/_vos/ops`. Requests require the zcode VOS session cookie and `X-VH-Ops: 1`. After authorization send `X-VH-Ops-Grant` with each request. POST requires a matching Origin and `Content-Type: application/json`.
+
+| Method and path | Input and output |
+|---|---|
+| POST /authorize | Body `{}`. Returns opaque string `grant` and `expiresIn: 900` seconds. Replaces the previous grant for the same session. |
+| POST /close | Body `{}`. Revokes the grant and its pending preview. Returns `closed: true`. |
+| GET /inventory | No parameters. Returns arrays `apps`, `containers`, `publishedPorts`, `unusedImages` and `unreferencedTaggedImages`. Arrays can be empty. |
+| GET /status | Required query `id` is the app ID, at most 128 characters, starting with a letter or number and optionally containing dots, underscores and hyphens thereafter. Returns `appId`, `version`, `state`, `lastError` and `workflow`. |
+| GET /logs | Required query `id` is the full 64-character lowercase hexadecimal container ID. Optional `since` and `until` (RFC 3339 timestamps or relative spans such as `30m`), `after` (an RFC 3339 cursor: pass the previous response's `next` to receive only later records when polling; mutually exclusive with `since`), `pattern` (a case-insensitive regular expression of at most 200 characters) and `context` (0–50 records returned around each match). The time window and cursor are passed to Docker as `since`/`until` unix epoch seconds with one second of slack (this deployment's daemon rejects RFC 3339 there); `pattern` and `context` are filtered by the gateway per record. A record starts with a timestamp, and multi-line output such as stack traces folds into one record. Returns `id`, the reassembled `text`, plus `scanned`, `returned`, `first`, `last`, `next` (the cursor for the next poll; it stays put when no later record exists) and boolean `truncated`; beyond 300 records the earliest batch is returned with `truncated` set. With any filter or cursor the Docker-side scan window widens from 150 to 1000 lines. |
+| GET /app-logs | Required query `appId` is the application ID; other parameters follow /logs. Returns one timeline merging every container in that application's compose stack, interleaved by timestamp, with each record prefixed by its container name. Returns `appId`, `containers` (container names), the merged `text`, plus `scanned`, `returned`, `first`, `last`, `next` and boolean `truncated` with the /logs semantics. An application outside the inventory or a stack without visible containers returns 404. |
+| GET /diagnose | Required query `id` is the full container ID. Returns `id`, `name`, `image`, `stack`, `state` and `logs`. `state` carries `status`, `running`, `restarting`, `oomKilled`, `exitCode`, `error`, `startedAt`, `finishedAt`, `restartCount` and `health` (`status`, `failingStreak` and at most three `recent` entries with `start`, `end`, `exitCode`, `output`); `health` is null when the container has no health check. `logs` carries `scanned`, `first`, `last` and collapsed `errors` (each with `count`, `first`, `last`, `sample`, at most 40 entries). An invisible container returns 404; missing Docker metadata returns 409 `target-changed`. |
+| POST /preview | Required strings `action` and `id`. Actions are `restart` (app ID), `remove-container` (full container ID) , `stop-container` (full container ID), and `remove-image` (`sha256:` followed by 64 lowercase hex characters). Returns opaque `confirmation`, `expiresIn: 60` seconds, `action`, `targetId` and the matching inventory record as `target`. A new preview replaces the previous one. |
+| POST /execute | Required strings `confirmation` and `targetId`. After checking the preview, send its confirmation and the complete target ID. Returns `action`, `id` and `taskId` (the VOS restart task ID, or null for cleanup). Check application status for restart progress. Confirmation is single-use. Check status and preview again after a failed attempt. |
+
+Node and deployment diagnostics use `GET /nodes`, `/nodes/apps`, `/nodes/diagnose`, `/backends`, `/backend-diagnose`, `/backend-logs`, `/deployments`, and `/issues`. In `/preview`, node, backend and deployment operations use their corresponding inventory IDs. Actions also include `node-rescan`, `node-drain`, `node-undrain`, `node-revoke`, `backend-start`, `backend-stop`, `deployment-start`, and `deployment-stop`. The browser verifies the VOS administrator role on each call and checks the target again on execution. HTTP 401 indicates sign-in is required, 403 indicates the role or grant does not permit the request, and 409 indicates a stale target or confirmation.

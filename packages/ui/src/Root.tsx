@@ -1275,10 +1275,14 @@ function RootInner({
     setWelcomeScreenOpenReason("provider-request");
   }, [loginEntryRequest, optionalOfficialLogin, tabStoreApi]);
 
-  // 登录入口不依赖会话；保持引用稳定，避免草稿更新穿透侧栏 memo。
   const handleOpenLoginEntry = useCallback(() => {
+    if (optionalOfficialLogin) {
+      setPendingSettingsSectionIntent("modelProvider");
+      tabStoreApi.getState().openSettingsTab();
+      return;
+    }
     setWelcomeScreenOpenReason("manual-login");
-  }, []);
+  }, [optionalOfficialLogin, tabStoreApi]);
   const handleWelcomeScreenComplete = useCallback(
     async (reason: LoginCompleteReason) => {
       await refreshAppSettings();

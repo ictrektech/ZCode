@@ -20,6 +20,9 @@ if (process.argv[2] === "fixture") {
         models: [{ qualified: `smoke/model-${identity}`, endpoints: ["chat/completions"], kind: "chat" }],
       }));
     }
+    if (req.url === "/v1000/rbac/permission/my") {
+      return res.end(JSON.stringify({ code: 0, data: { is_super_admin: identity === "a" } }));
+    }
     if (req.url === "/api/v1/me") return res.end(JSON.stringify({ account: identity }));
     res.statusCode = 404;
     res.end("{}");
@@ -39,6 +42,14 @@ if (process.argv[2] === "fixture") {
     signal: AbortSignal.timeout(15_000),
   });
   const cookie = response => response.headers.get("set-cookie")?.split(";")[0];
+  const ops = (path, cookie, body, grant, requestOrigin = origin) => fetch(url + "_vos/ops/" + path, {
+    method: body ? "POST" : "GET",
+    headers: {
+      cookie, "x-vh-ops": "1", ...(grant ? { "x-vh-ops-grant": grant } : {}),
+      ...(body ? { "content-type": "application/json", origin: requestOrigin } : {}),
+    },
+    body: body ? JSON.stringify(body) : undefined,
+  });
 
   assert.deepEqual(await (await get("_vos/health")).json(), { status: "ok" });
   assert.equal((await get("api/server-info")).status, 401);
@@ -53,6 +64,13 @@ if (process.argv[2] === "fixture") {
   const firstInfo = await get("api/server-info", a);
   assert.equal(firstInfo.status, 200);
   const aWorkspace = (await firstInfo.json()).workspaces[0].path;
+  assert.equal((await ops("inventory", a)).status, 403);
+  assert.equal((await ops("authorize", a, {}, undefined, "https://example.invalid")).status, 403);
+  const authorization = await ops("authorize", a, {});
+  assert.equal(authorization.status, 200);
+  const { grant, expiresIn } = await authorization.json();
+  assert.equal(expiresIn, 900);
+  assert.equal((await ops("host-mode", a, undefined, grant)).status, 404);
 
   const second = await login("b", a);
   const b = cookie(second);
@@ -62,6 +80,9 @@ if (process.argv[2] === "fixture") {
   const secondInfo = await get("api/server-info", b);
   assert.equal(secondInfo.status, 200);
   assert.notEqual((await secondInfo.json()).workspaces[0].path, aWorkspace);
+  assert.equal((await ops("inventory", a, undefined, grant)).status, 401);
+  assert.equal((await ops("authorize", b, {})).status, 403);
+  assert.equal((await ops("inventory", b, undefined, grant)).status, 403);
   for (const [forwarded, scheme] of [["ws", "http"], ["wss", "https"]]) {
     await new Promise((resolve, reject) => {
       const upgrade = request(url + "ws", {

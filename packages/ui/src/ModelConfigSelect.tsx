@@ -802,6 +802,9 @@ export const ModelConfigSelect = memo(function ModelConfigSelectComponent({
               return;
             }
             event.preventDefault();
+            const focused = document.activeElement;
+            if (focused && focused !== document.body &&
+              !(event.target instanceof Node && event.target.contains(focused))) return;
             if (
               !shouldRestoreChatInputFocusAfterPickerClose({
                 isCoarseTouchDevice: isCoarseTouchDevice(),
