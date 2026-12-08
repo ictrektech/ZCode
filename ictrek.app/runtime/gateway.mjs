@@ -57,8 +57,11 @@ setInterval(() => {
 }, 15_000).unref();
 
 function browserOriginAllowed(req) {
-  const proto = req.headers["x-forwarded-proto"] ?? "http";
-  return req.headers.origin === `${proto}://${req.headers.host}`;
+  const forwarded = req.headers["x-forwarded-proto"] ?? "http";
+  // Traefik labels upgraded requests ws/wss, whereas browsers send an HTTP(S) Origin.
+  const protocol = forwarded === "wss" ? "https" : forwarded === "ws" ? "http" : forwarded;
+  return (protocol === "http" || protocol === "https") &&
+    req.headers.origin === `${protocol}://${req.headers.host}`;
 }
 
 async function login(req, res) {
