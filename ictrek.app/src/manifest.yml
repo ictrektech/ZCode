@@ -7,7 +7,7 @@ description:
   en: AI workspace with VOS accounts and V-Scheduler models.
 version: __APP_VERSION__
 author: ictrek
-category: [productivity]
+category: [developer, ai]
 icon: icon.png
 arch: [amd64, arm64]
 platform:
