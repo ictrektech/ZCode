@@ -40,6 +40,10 @@ compose = yaml.safe_load(compose_text)
 assert compose["networks"]["vos_default"]["external"] is True
 manifest = yaml.safe_load((root / "manifest.yml").read_text())
 assert manifest["version"] == version
+for profile in manifest["profiles"]:
+    for field in ("title", "description"):
+        localized = profile.get(field) or {}
+        assert all(localized.get(language) for language in ("zh-CN", "en")), (profile["name"], field)
 profiles = {profile["name"] for profile in manifest["profiles"]}
 assert profiles == {"amd-cpu", "arm-cpu"}
 assert {p for svc in compose["services"].values() for p in svc["profiles"]} == profiles

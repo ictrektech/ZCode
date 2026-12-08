@@ -32,10 +32,12 @@ require-profiles: true
 profiles:
   - name: amd-cpu
     title: {zh-CN: AMD64, en: AMD64}
+    description: {zh-CN: 适用于 AMD64 设备的 zcode 服务, en: zcode service for AMD64 devices}
     caps: {arch: amd64}
     conflicts: [arm-cpu]
   - name: arm-cpu
     title: {zh-CN: ARM64, en: ARM64}
+    description: {zh-CN: 适用于 ARM64 设备的 zcode 服务, en: zcode service for ARM64 devices}
     caps: {arch: arm64}
     conflicts: [amd-cpu]
 storage:
