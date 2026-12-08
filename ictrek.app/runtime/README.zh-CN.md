@@ -27,7 +27,7 @@ ZCode Sites 服务发布网站。
 存储卷。对应 VOS 应用需要已安装，且当前账户有访问权限。打开「设置 → MCP 服务器」，在范围菜单中
 选择「用户」，即可找到「vos-mcphub」，它连接本机 VOS 的 MCPHub，并使用当前账户可访问的工具。
 
-在「管理机器人」中配对所选渠道，并设定机器人可用的工作区。使用 V-Scheduler 的机器人在账户会话过期或应用重启后，需要从
+在「机器人管理」中配对所选渠道，并设定机器人可用的工作区。使用 V-Scheduler 的机器人在账户会话过期或应用重启后，需要从
 VOS 重新打开 zcode。
 
 ## 接口
@@ -102,6 +102,13 @@ VOS 系统管理员先打开一个现有会话，选择「模型连接 → VOS �
 授权当前会话诊断」，然后请 Agent 诊断应用或计算节点。要查看修复提议，
 在同一会话重新打开面板，核对操作和目标后点「确认执行」或「拒绝」。
 授权与当前浏览器登录绑定，有效期 15 分钟，也可在面板内主动结束。
+会话授权后，管理员还可以选择「授权诊断本机应用容器」。Agent 可查看本机
+VOS 应用容器的清单、日志和诊断，并按完整的 64 位容器 ID 提交
+`host-start`、`host-stop`、`host-restart` 或 `host-remove` 提议。
+面板使用同一 `sessionId` 和请求头读取 GET `host-mode` 的
+`available`、`enabled` 布尔值，或通过 POST `host-mode` 提交
+`enabled` 后获取相同状态。会话授权失效时容器授权随之失效，
+变更仍经过提议和确认。
 
 浏览器接口位于 `/app/com.ictrek.zcode/_vos/ops/`，要求 VOS
 会话 Cookie 和 `X-VH-Ops: 1`。会话接口都要求 `sessionId`，即
@@ -175,7 +182,7 @@ HTTP 状态，错误标识为 `garm_identity_unavailable`、
 
 ### 机器人渠道
 
-在「管理机器人」中选择渠道，保存凭据或扫描设备二维码，再按提示通过消息
+在「机器人管理」中选择渠道，保存凭据或扫描设备二维码，再按提示通过消息
 绑定。九种平台为微信、飞书／Lark、Telegram、Discord、Slack、钉钉、QQ、
 企业微信和 WhatsApp。飞书和 Lark 按服务区域分别显示。
 
@@ -192,3 +199,37 @@ HTTP 状态，错误标识为 `garm_identity_unavailable`、
 账户。新增渠道处理文本消息，媒体、卡片和投递方式因平台而异。管理机器人页
 显示连接状态及可用的设备关联二维码。配置和绑定复用宿主的已认证 RPC，
 新增传输无需对外开放 webhook。
+
+### V-Voice 听写和音频转写
+
+通过 HTTPS 在 VOS 内打开 zcode，并允许浏览器访问麦克风。点击会话输入框
+中的麦克风开始录音，再点一次停止。zcode 用当前 VOS 账户通过 **V-Scheduler
+调用 V-Voice**，将识别结果填入草稿，发送前可编辑。该功能需要有效 VOS
+会话和已授权的 V-Voice 识别模型。无法使用麦克风时，也可以附上音频文件，
+请 zcode 用 V-Voice 转写，或指定当前可用的计算节点。
+
+听写复用已认证的宿主 RPC 通道 `voice-input`。`start` 接收
+`attemptId`（识别会话标识）和 `language`（`zh-CN` 或 `en-US`）。
+新会话会释放前一段录音。`sendAudio` 接收同一 ID 和二进制 `chunk`
+（16 kHz 单声道小端 PCM16，累计最多 120 秒），忽略空块和奇数字节块。
+`finish` 接收同一 ID 后开始识别，`cancel` 接收同一 ID 后取消。
+已失效或未知 ID 不影响其它会话。事件 `started`、
+`completed`（字符串 `text`）、`error` 都包含 `attemptId`。
+错误为 `network`、`unauthorized`、`rate_limited`、
+`unavailable`、`upstream_timeout`、`audio_limit_exceeded`、
+`audio_too_short` 或 `failed`。VOS 实现一次返回最终文本。
+
+账户运行时提供 GET `/v1/audio/models`，返回 `data` 中的 `id`
+和 `name`。GET `/v1/audio/placements` 返回 `items` 中的
+`deployment_id`、`executor_id`、`node_id`、`model_id`。
+空列表表示没有可用模型或计算位置。POST `/v1/audio/transcriptions`
+接收 multipart `file`、`model`、可选的 `language` 及
+`response_format=json`，返回 `text`。POST
+`/v1/audio/compute/transcriptions` 接收 multipart `file`、
+`deployment_id`、`executor_id`，返回实际位置和
+`transcription.text`。内置技能在提交前核对位置，返回时复核。当调用
+运行时接口时，需要当前账户能力凭据和有效 VOS 会话。非 multipart 返回
+415 `voice_multipart_required`。缺少有效请求长度返回 411
+`content_length_required`，封装后超过 12 MiB 返回 413
+`voice_audio_too_large`。技能接受不超过 10 MiB 的文件。发现或识别失败时，
+请查看 V-Scheduler 和 V-Voice 的运行状态。

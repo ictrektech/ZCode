@@ -1431,6 +1431,7 @@ export function createVosOps({ sessionFor, tokenFor, agentSessionAllowed = async
         for (const [k, active] of conversationGrants) {
           if (active.expires <= now()) {
             conversationGrants.delete(k);
+            hostModes.delete(k);
             proposals.delete(k);
           }
         }
@@ -1440,6 +1441,7 @@ export function createVosOps({ sessionFor, tokenFor, agentSessionAllowed = async
         } else {
           conversationGrants.delete(key);
         }
+        hostModes.delete(key);
         proposals.delete(key);
         respond(res, 200, { enabled });
         return;
@@ -1449,13 +1451,17 @@ export function createVosOps({ sessionFor, tokenFor, agentSessionAllowed = async
           respond(res, 200, { available: true, enabled: hostEnabled() });
           return;
         }
-        if (agent || req.method !== 'POST' || !await conversation()) throw denied();
+        if (agent || req.method !== 'POST' || !await conversation() ||
+            (enableConversationGrants && !await vosEnabled())) throw denied();
         const { enabled } = await readBody(req).catch(() => { throw new OpsError(400, 'invalid-body'); });
         if (typeof enabled !== 'boolean') throw new OpsError(400, 'invalid-body');
         if (enabled) {
+          if (enableConversationGrants && !await vosEnabled()) throw denied();
           for (const [k, active] of hostModes) if (active.expires <= now()) hostModes.delete(k);
           if (hostModes.size >= 128 && !hostModes.has(key)) throw new OpsError(429, 'too-many-grants');
-          hostModes.set(key, { sid, expires: now() + 30 * 60 * 1000 });
+          hostModes.set(key, { sid, expires: enableConversationGrants
+            ? conversationGrant.expires
+            : now() + 30 * 60 * 1000 });
         } else {
           hostModes.delete(key);
           if (HOST_ACTIONS.has(proposals.get(key)?.action)) proposals.delete(key);

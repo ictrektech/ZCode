@@ -102,6 +102,7 @@ import { createCloudContentService } from "#src/cloud-content/cloudContentServic
 import { IMarketingTouchService } from "#src/marketing-touch/marketingTouch.js";
 import { createMarketingTouchService } from "#src/marketing-touch/marketingTouchService.js";
 import { IVoiceInputService } from "#src/voice-input/contract.js";
+import { createVosVoiceInputService } from "#src/voice-input/vosVoiceInputService.js";
 import { createVoiceInputService } from "#src/voice-input/voiceInputService.js";
 import { createMarketingAssetRegistry } from "#src/marketing-touch/marketingAssetRegistry.js";
 import type { IChannel } from "@zcode/rpc";
@@ -3001,6 +3002,8 @@ export function createLocalServices(options: {
   const marketingAssets = createMarketingAssetRegistry({
     allowLoopback: ZCODE_ENV === "test" || process.env.NODE_ENV === "development",
   });
+  const vosVoiceOrigin = process.env.ZCODE_VOS_CAPABILITY_URL;
+  const vosVoiceKey = process.env.ZCODE_VOS_CAPABILITY;
   const services = new ServiceCollection()
     .register(
       IMarketingTouchService,
@@ -3015,12 +3018,14 @@ export function createLocalServices(options: {
     )
     .register(
       IVoiceInputService,
-      createVoiceInputService({
-        apiClient,
-        getToken: () => credentialService.load("zcodejwttoken"),
-        resolveOrigin: resolveCurrentZCodeEndpointOrigin,
-        createSocket: (url) => hostApiNetworkTransport.createWebSocket(url),
-      }),
+      vosVoiceOrigin && vosVoiceKey
+        ? createVosVoiceInputService(vosVoiceOrigin, vosVoiceKey)
+        : createVoiceInputService({
+            apiClient,
+            getToken: () => credentialService.load("zcodejwttoken"),
+            resolveOrigin: resolveCurrentZCodeEndpointOrigin,
+            createSocket: (url) => hostApiNetworkTransport.createWebSocket(url),
+          }),
     )
     .register(IFileService, fileService)
     .register(IMediaPreviewService, mediaPreviewService)

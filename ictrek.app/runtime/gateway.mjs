@@ -10,6 +10,7 @@ import { upsertUser } from "./users.mjs";
 import { verifyVosToken } from "./vos-auth.mjs";
 import { schedulerModels } from "./scheduler-models.mjs";
 import { readAlbumKey, setAlbumKey, vosAppTarget } from "./vos-apps.mjs";
+import { discoverVoice, voiceTranscriptionTarget } from "./vos-voice.mjs";
 import { ciRoute, queryGarm } from "./vos-ci.mjs";
 import { createVosOps, OPS_PATH } from "./vos-ops.mjs";
 
@@ -193,8 +194,8 @@ function transport(runtime, req, path, headers, callback) {
 
 const opsRoutes = {
   GET: new Set(["inventory", "status", "logs", "app-logs", "diagnose", "nodes", "nodes/apps",
-    "nodes/diagnose", "backends", "backend-diagnose", "backend-logs", "deployments", "issues", "conversation", "proposal"]),
-  POST: new Set(["authorize", "close", "preview", "execute", "conversation", "confirm-proposal"]),
+    "nodes/diagnose", "backends", "backend-diagnose", "backend-logs", "deployments", "issues", "conversation", "proposal", "host-mode", "containers"]),
+  POST: new Set(["authorize", "close", "preview", "execute", "conversation", "confirm-proposal", "host-mode"]),
 };
 
 async function readSmallJson(req) {
@@ -211,6 +212,11 @@ async function readSmallJson(req) {
 const ops = createVosOps({
   enableConversationGrants: true,
   browserSessionActive(sid, subject) {
+    const session = sessions.get(sid);
+    return session?.expires > Date.now() && session.record.subject === subject;
+  },
+  sessionExists(subject, taskId) {
+    const sid = ops.conversationOwner(subject, taskId);
     const session = sessions.get(sid);
     return session?.expires > Date.now() && session.record.subject === subject;
   },
@@ -451,7 +457,17 @@ const capabilities = createServer(async (req, res) => {
       if (!payload.ok) return json(res, payload.status, { error: "scheduler_catalog_failed" });
       return json(res, 200, { data: schedulerModels(await payload.json()) });
     }
-    if (req.method === "POST" && inferencePaths.has(url.pathname)) {
+    if (req.method === "GET" && url.pathname.startsWith("/v1/audio/")) {
+      const result = await discoverVoice(url.pathname, token);
+      if (!result) return json(res, 404, { error: "capability_not_found" });
+      return json(res, result.status, result.body);
+    }
+    if (req.method === "POST" && url.pathname.startsWith("/v1/audio/")) {
+      const target = voiceTranscriptionTarget(url.pathname, req.headers);
+      if (!target) return json(res, 404, { error: "capability_not_found" });
+      if (target.error) return json(res, target.status, { error: target.error });
+      destination = target.destination;
+    } else if (req.method === "POST" && inferencePaths.has(url.pathname)) {
       destination = `${scheduler}${url.pathname}${url.search}`;
     } else if (url.pathname === "/mcphub/mcp" && ["POST", "GET", "DELETE"].includes(req.method)) {
       destination = `${mcphub}/mcp`;

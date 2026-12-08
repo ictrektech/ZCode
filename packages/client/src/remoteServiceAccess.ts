@@ -150,6 +150,7 @@ export class RemoteServiceAccess implements IServiceAccessor {
     options: {
       sourceServerManagementService?: boolean;
       deviceSyncStateService?: boolean;
+      vosVoiceInput?: boolean;
       extensionsService?: boolean;
       managedWorktreeService?: boolean;
       managedWorktreeInventoryService?: boolean;
@@ -300,9 +301,7 @@ export class RemoteServiceAccess implements IServiceAccessor {
           channelClient.getChannel(IProviderProvisioningStatusService.channelName),
         )
       : undefined;
-    // 语音输入只连接本机 Host（docs/chat/composer-voice-input.md）：与数据同步同一开关，
-    // 只在桌面 base 连接打开，Web / 手机远控 / 远程 workspace 连接不创建代理。
-    this.voiceInputService = options.deviceSyncStateService
+    this.voiceInputService = options.deviceSyncStateService || options.vosVoiceInput
       ? ProxyChannel.toService<IVoiceInputService>(
           channelClient.getChannel(IVoiceInputService.channelName),
         )

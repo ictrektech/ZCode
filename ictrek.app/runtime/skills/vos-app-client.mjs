@@ -4,7 +4,7 @@ import { pipeline } from "node:stream/promises";
 
 const [method, path, content, filename, payloadType] = process.argv.slice(2);
 const { ZCODE_VOS_CAPABILITY: key, ZCODE_VOS_CAPABILITY_URL: origin } = process.env;
-const appPaths = /^\/(office|image-studio|album|photocraft|v-lens|gitea|garm)\//;
+const appPaths = /^\/(?:v1\/audio|office|image-studio|album|photocraft|v-lens|gitea|garm)\//;
 if (!key || !origin || !path || !appPaths.test(path) ||
     !["GET", "POST", "PUT", "PATCH", "DELETE"].includes(method)) {
   console.error("Supply an allowed VOS app operation from inside zcode.");

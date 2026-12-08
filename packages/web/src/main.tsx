@@ -1903,10 +1903,26 @@ async function bootstrapWebApp() {
   }
 
   try {
+    const recordingEnabled = Boolean(vosBase && navigator.mediaDevices?.getUserMedia);
     const services = await connectViaWebSocket(bootstrap.wsUrl, {
       onClose: () => {},
+      vosVoiceInput: recordingEnabled,
     });
     const platform = createWebPlatform();
+    if (recordingEnabled) {
+      platform.microphone = {
+        async ensureAccess() {
+          try {
+            const permission = await navigator.permissions.query({ name: "microphone" });
+            return permission.state === "denied" ? "denied" : "granted";
+          } catch {
+            return "unsupported";
+          }
+        },
+        async resetAccess() { return "failed"; },
+        async openSettings() { return false; },
+      };
+    }
     if (vosBase) {
       platform.loadMcpFromUserDirectory = (request) =>
         services.mcpSyncService.loadMcpFromUserDirectory(request);

@@ -25,6 +25,8 @@ In **Model connections → VOS operations**, VOS system administrators can autho
 
 Open **Model connections → Gitea and GARM** for Actions and runner status. Use `vos-gitea` MCP or the bundled VOS skills from a conversation. The reimbursement skill uses V-Lens and exports XLSX. Configure IM channels in **Manage Bots**.
 
+On VOS over HTTPS, the composer microphone uses V-Voice through V-Scheduler. The bundled skill also transcribes audio files.
+
 See the [VOS release instructions](ictrek.app/README.md) for building and releasing.
 
 ## Updates

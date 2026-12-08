@@ -102,10 +102,14 @@ if (process.argv[2] === "fixture") {
   assert.equal(authorization.status, 200);
   const { grant, expiresIn } = await authorization.json();
   assert.equal(expiresIn, 900);
-  assert.equal((await ops("host-mode", a, undefined, grant)).status, 404);
+  assert.equal((await ops("host-mode", a, undefined, grant)).status, 403);
 
   assert.equal((await ops(conversation, a, { enabled: true }, undefined, "https://example.invalid")).status, 403);
   assert.deepEqual(await (await ops(conversation, a, { enabled: true })).json(), { enabled: true });
+  const containerMode = "host-mode?sessionId=test-task";
+  assert.equal((await (await ops(containerMode, a)).json()).enabled, false);
+  assert.equal((await (await ops(containerMode, a, { enabled: true })).json()).enabled, true);
+  assert.equal((await (await ops(containerMode, a)).json()).enabled, true);
   assert.deepEqual(await (await ops("proposal?sessionId=test-task", a)).json(), { proposal: null });
   assert.equal((await ops("proposal?sessionId=another-task", a)).status, 403);
   assert.deepEqual(await (await ci("gitea/api/v1/user/repos", a)).json(), [{ full_name: "a/synthetic" }]);
@@ -137,6 +141,8 @@ if (process.argv[2] === "fixture") {
   assert.equal((await ci("garm/api/v1/pools", b)).status, 403);
   const aAgain = cookie(await login("a"));
   assert.deepEqual(await (await ops(conversation, aAgain)).json(), { enabled: false });
+  assert.equal((await (await ops(containerMode, aAgain)).json()).enabled, false);
+  assert.equal((await ops(containerMode, aAgain, { enabled: true })).status, 403);
   assert.deepEqual(await (await album(aAgain)).json(), { manual: true });
   assert.deepEqual(await (await album(aAgain, "DELETE")).json(), { manual: false });
 

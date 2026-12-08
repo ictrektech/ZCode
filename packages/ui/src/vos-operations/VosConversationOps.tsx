@@ -16,6 +16,7 @@ export function VosConversationOps({ taskId }: { taskId: string }) {
   const { locale } = useZCodeIntl();
   const zh = locale === "zh-CN";
   const [enabled, setEnabled] = useState(false);
+  const [containersEnabled, setContainersEnabled] = useState(false);
   const [proposal, setProposal] = useState<Proposal | null>(null);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
@@ -32,9 +33,13 @@ export function VosConversationOps({ taskId }: { taskId: string }) {
         const status = await get("conversation");
         const active = status.ok && (await status.json()).enabled === true;
         if (!controller.signal.aborted) setEnabled(active);
-        const reply = active ? await get("proposal") : undefined;
+        const [reply, mode] = active ? await Promise.all([get("proposal"), get("host-mode")]) : [];
         const next = reply?.ok ? (await reply.json()).proposal : null;
-        if (!controller.signal.aborted) setProposal(next);
+        const containers = mode?.ok && (await mode.json()).enabled === true;
+        if (!controller.signal.aborted) {
+          setProposal(next);
+          setContainersEnabled(containers);
+        }
       } catch {
         if (!controller.signal.aborted) setProposal(null);
       }
@@ -67,7 +72,11 @@ export function VosConversationOps({ taskId }: { taskId: string }) {
         }
         return;
       }
-      if (path === "conversation") setEnabled((await response.json()).enabled === true);
+      if (path === "conversation") {
+        setEnabled((await response.json()).enabled === true);
+        setContainersEnabled(false);
+      }
+      if (path === "host-mode") setContainersEnabled((await response.json()).enabled === true);
       if (path === "confirm-proposal") {
         const result = await response.json();
         setMessage(result.cancelled
@@ -101,6 +110,20 @@ export function VosConversationOps({ taskId }: { taskId: string }) {
           ? (zh ? "结束会话运维授权" : "End conversation access")
           : (zh ? "授权当前会话诊断" : "Authorize this conversation")}
       </Button>
+      {enabled && (
+        <div className="space-y-1">
+          <Button type="button" size="sm" variant="outline" disabled={busy}
+            onClick={() => void post("host-mode", { enabled: !containersEnabled })}>
+            {containersEnabled
+              ? (zh ? "结束本机应用容器诊断" : "End local application container access")
+              : (zh ? "授权诊断本机应用容器" : "Authorize local application containers")}
+          </Button>
+          <p className="text-xs text-muted-foreground">
+            {zh ? "Agent 可查看 VOS 应用容器和日志。容器变更仍需逐次确认。"
+                : "The agent can inspect VOS application containers and logs. Each change still requires confirmation."}
+          </p>
+        </div>
+      )}
       {proposal && (
         <div className="space-y-2 rounded-md border p-2">
           <p className="font-medium">{zh ? "待确认修复" : "Repair awaiting confirmation"} · {proposal.action}</p>

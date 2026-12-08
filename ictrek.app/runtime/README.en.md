@@ -33,7 +33,7 @@ For MCP tools, open **Settings → MCP Servers**, then choose **User** in the sc
 menu to find **vos-mcphub**. The entry connects
 to the MCPHub installed on this VOS and uses the tools your account can access.
 
-Choose **Manage Bots** to pair a channel and select the workspaces a bot
+Choose **Manage bots** to pair a channel and select the workspaces a bot
 may use. For bots using V-Scheduler, reopen zcode from VOS if
 the account session expires or the app restarts.
 
@@ -117,7 +117,15 @@ Open an existing conversation. A VOS system administrator chooses
 agent to diagnose an application or machine. To review a repair, reopen the
 same panel, check its operation and target, then choose **Confirm repair** or
 **Reject**. Conversation access lasts 15 minutes, is tied to the current
-browser sign-in and can be ended from this panel.
+browser sign-in and can be ended from this panel. Administrators can also
+choose **Authorize local application containers** inside that grant. This
+adds local VOS application container inventory, logs, and diagnosis. The
+agent can propose `host-start`, `host-stop`, `host-restart`, and `host-remove`
+using the full 64-character container ID, subject to eligibility. The panel
+uses GET and POST `host-mode` with the same `sessionId` and browser headers.
+GET reports `available` and `enabled`; POST takes boolean `enabled` and
+returns both flags. Access ends with the conversation grant. Container changes
+use the same proposal and confirmation process.
 
 The browser uses `/app/com.ictrek.zcode/_vos/ops/`, its VOS session cookie,
 and `X-VH-Ops: 1`. All conversation actions require `sessionId` (the current
@@ -208,7 +216,7 @@ installed and your account has access.
 
 ### Additional bot channels
 
-In **Manage Bots**, choose a channel, save its credentials or scan its
+In **Manage bots**, choose a channel, save its credentials or scan its
 device QR code, and follow the message binding prompt. The nine platforms
 are WeChat, Feishu/Lark, Telegram, Discord, Slack, DingTalk, QQ, WeCom, and
 WhatsApp. Feishu and Lark appear as separate choices because they use
@@ -229,3 +237,44 @@ media, cards and delivery conventions vary by channel. Bot settings expose
 connection status and, when applicable, the current device-link QR code. Bot
 configuration and binding use existing authenticated host RPCs; the new
 transports expose no inbound public webhook.
+
+### V-Voice dictation and audio files
+
+Open zcode inside VOS over HTTPS and allow the browser to use the microphone.
+Select the microphone in the conversation composer, dictate, then select it
+again to stop. zcode sends the recording to **V-Voice through V-Scheduler**
+using your current VOS account. The result appears in your draft for review.
+An active VOS session and an authorized V-Voice transcription model are
+required. No official ZCode sign-in is needed. If there is no microphone
+permission, attach the file and ask zcode to transcribe it using V-Voice.
+You can also ask to use a particular available compute placement.
+
+Dictation reuses authenticated host RPC channel `voice-input`. `start`
+takes `attemptId` (identifier) and `language` (`zh-CN` or `en-US`). A new
+attempt releases the previous recording. `sendAudio` takes the same ID
+and `chunk` (binary, 16 kHz, mono PCM16 little-endian, at most 120 seconds
+of cumulative recording). Empty and odd-length chunks are ignored.
+`finish` takes the same ID and queues transcription. `cancel` takes the
+same ID and aborts pending transcription. Unknown or obsolete IDs do not
+affect another attempt. Events `started`, `completed` (string `text`),
+and `error` include `attemptId`. Error codes are `network`, `unauthorized`,
+`rate_limited`, `unavailable`, `upstream_timeout`,
+`audio_limit_exceeded`, `audio_too_short` and `failed`.
+The VOS implementation returns one final result, without partial events.
+
+The account runtime exposes GET `/v1/audio/models`, returning
+`data` records with `id` and `name`, and GET `/v1/audio/placements`,
+returning `items` with `deployment_id`, `executor_id`, `node_id`, and
+`model_id`. Empty arrays mean there is no available model or placement.
+POST `/v1/audio/transcriptions` accepts multipart `file`, `model`,
+optional `language` and `response_format=json`, and returns `text`.
+POST `/v1/audio/compute/transcriptions` accepts multipart `file`,
+`deployment_id`, and `executor_id`. Its response includes the execution
+placement and `transcription.text`. The bundled skill checks the exact
+placement before requesting inference and again after receiving the
+response. These endpoints are internal and require a tenant runtime
+credential and an active VOS session. Multipart is required (415
+`voice_multipart_required`), with a positive request length (411
+`content_length_required`) no greater than 12 MiB (413
+`voice_audio_too_large`). The skill accepts files up to 10 MiB. Check
+V-Scheduler and V-Voice on discovery and inference failures.

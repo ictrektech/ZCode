@@ -71,8 +71,8 @@ export function useComposerVoiceInput(options: {
   const microphone = platform?.microphone;
   const { voiceInputService } = useBaseWorkspaceServices();
   const isLoggedIn = useZCodeStore((state) => state.user !== null);
-  const { intl, locale } = useZCodeIntl();
-  const available = Boolean(options.enabled && microphone && voiceInputService && isLoggedIn);
+  const { intl, locale, systemLocaleSource } = useZCodeIntl();
+  const available = Boolean(options.enabled && microphone && voiceInputService && (isLoggedIn || systemLocaleSource === "vos"));
   const permissionGuide = useMicrophonePermissionGuide();
   const showPermissionGuide = permissionGuide.show;
 

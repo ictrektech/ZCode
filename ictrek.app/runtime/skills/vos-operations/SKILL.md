@@ -13,3 +13,10 @@ node /usr/local/lib/zcode/vos-skills/vos-operations/operations.mjs proposal rest
 ```
 
 Read routes are `inventory`, `status`, `logs`, `app-logs`, `diagnose`, `nodes`, `nodes/apps`, `nodes/diagnose`, `backends`, `backend-diagnose`, `backend-logs`, `deployments`, and `issues`. Use IDs from the diagnostic responses. A proposal expires in two minutes. The administrator reviews the operation and exact target inside zcode. Report whether a proposal is pending. An accepted proposal has `executed: false`.
+
+When the administrator also enables **Authorize local application containers**,
+use `host-containers`, `host-logs?id=<container-id>` and
+`host-diagnose?id=<container-id>` for application containers visible on this
+machine. The operations `host-start`, `host-stop`, `host-restart` and
+`host-remove` accept an exact full container ID as a proposal. The browser
+reviews each proposed action before it can run.

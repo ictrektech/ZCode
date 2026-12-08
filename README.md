@@ -24,6 +24,8 @@ VOS 系统管理员可在「模型连接 → VOS 运维」为当前会话授权�
 
 在「模型连接 → Gitea 与 GARM」查看当前账户可访问的 Actions 和 runner 状态。使用 `vos-gitea` MCP 或在会话中调用本地应用；报销技能可调用 V-Lens 并导出 XLSX。机器人渠道配置在「管理机器人」。
 
+在 VOS 的 HTTPS 界面可使用会话输入框的麦克风，通过 V-Scheduler 连接 V-Voice。可用内置技能转写音频文件。
+
 构建和发版流程见 [VOS 发布说明](ictrek.app/README.md)。
 
 ## 更新
