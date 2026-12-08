@@ -59,7 +59,7 @@ page = routers[0]
 assert (page["kind"], page["id"]) == ("page", "zcode")
 assert page["iframe-src"] == f"/app/com.ictrek.zcode/?v={version}"
 assert page["entry-point"] is True and page["embed"] is True
-assert yaml.safe_load((root / "configs.yml").read_text()) == []
+assert yaml.safe_load((root / "configs.yml").read_text()) == {"configs": []}
 PY
 tar -czf "$stage/app.tar.gz" -C "$stage" .env manifest.yml docker-compose.yml configs.yml routers.yml README.zh-CN.md README.en.md icon.png
 package="$root/dist/zcode_${version}_pull.tar"
