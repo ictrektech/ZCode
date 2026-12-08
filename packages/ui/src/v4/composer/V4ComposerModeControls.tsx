@@ -126,6 +126,8 @@ function V4ComposerModeSwitchImpl({
   return (
     <div className="flex min-w-0 items-center gap-1">
       <DropdownMenu
+        // VOS 运维会从菜单打开模态对话框，避免两个浮层同时锁定页面指针。
+        modal={systemLocaleSource !== "vos"}
         open={activeConfigPicker === "mode"}
         onOpenChange={(open) => onConfigPickerOpenChange("mode", open)}
       >

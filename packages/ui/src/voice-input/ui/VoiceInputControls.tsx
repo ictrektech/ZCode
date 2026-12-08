@@ -16,11 +16,8 @@ import {
   PopoverDescription,
   PopoverHeader,
   PopoverTitle,
+  PopoverTrigger,
 } from "@/components/ui/popover.js";
-import {
-  DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuRadioGroup,
-  DropdownMenuRadioItem, DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu.js";
 import { Spinner } from "@/components/ui/spinner.js";
 import { ControlHintTooltip } from "@/ControlHintTooltip.js";
 import { useZCodeIntl } from "@/i18n/IntlProvider.js";
@@ -173,11 +170,20 @@ function VoiceModelMenu({
   const [catalog, setCatalog] = useState<Awaited<ReturnType<typeof picker.list>> | "loading" | "error">("loading");
   const request = useRef(0);
 
+  const [open, setOpen] = useState(false);
+
+  function choose(id: string) {
+    picker.select(id);
+    setOpen(false);
+  }
+
   return (
-    <DropdownMenu
-      onOpenChange={(open) => {
+    <Popover
+      open={open}
+      onOpenChange={(next) => {
+        setOpen(next);
         const id = ++request.current;
-        if (!open) return;
+        if (!next) return;
         setCatalog("loading");
         void picker.list().then(
           (models) => { if (id === request.current) setCatalog(models); },
@@ -185,7 +191,7 @@ function VoiceModelMenu({
         );
       }}
     >
-      <DropdownMenuTrigger asChild>
+      <PopoverTrigger asChild>
         <Button
           type="button"
           variant="ghost"
@@ -198,26 +204,27 @@ function VoiceModelMenu({
         >
           <ChevronDownIcon className="size-3.5" />
         </Button>
-      </DropdownMenuTrigger>
-      <DropdownMenuContent align="end" side="top" className="max-h-[50vh] max-w-[min(90vw,24rem)] overflow-auto">
-        <DropdownMenuRadioGroup value={picker.selectedId}>
-          <DropdownMenuRadioItem value="" onSelect={() => picker.select("")}>{zh ? "自动选择" : "Automatic"}</DropdownMenuRadioItem>
-          {Array.isArray(catalog) && catalog.map(({ id, name }) => (
-            <DropdownMenuRadioItem key={id} value={id} onSelect={() => picker.select(id)}>
-              <span className="min-w-0">
-                <span className="block break-all">{name}</span>
-                {id !== name && <span className="block break-all text-ui-xs text-muted-foreground">{id}</span>}
-              </span>
-            </DropdownMenuRadioItem>
-          ))}
-        </DropdownMenuRadioGroup>
-        {catalog === "loading" && <DropdownMenuItem disabled>{zh ? "正在获取模型…" : "Loading models…"}</DropdownMenuItem>}
-        {catalog === "error" && <DropdownMenuItem disabled>{zh ? "无法加载 V-Scheduler 模型" : "Could not load V-Scheduler models"}</DropdownMenuItem>}
+      </PopoverTrigger>
+      <PopoverContent align="end" side="top" className="grid max-h-[50vh] w-64 max-w-[90vw] gap-1 overflow-auto p-2">
+        <div className="px-2 text-ui-sm font-medium">{label}</div>
+        <Button type="button" variant="ghost" className="justify-start aria-pressed:bg-accent" aria-pressed={!picker.selectedId}
+          onClick={() => choose("")}>
+          {zh ? "自动选择" : "Automatic"}
+        </Button>
+        {Array.isArray(catalog) && catalog.map(({ id, name }) => (
+          <Button key={id} type="button" variant="ghost" title={id}
+            className="h-auto min-h-8 justify-start whitespace-normal break-all text-left aria-pressed:bg-accent"
+            aria-pressed={picker.selectedId === id} onClick={() => choose(id)}>
+            {name}
+          </Button>
+        ))}
+        {catalog === "loading" && <p role="status" className="px-2 text-ui-sm">{zh ? "正在获取模型…" : "Loading models…"}</p>}
+        {catalog === "error" && <p role="status" className="px-2 text-ui-sm">{zh ? "无法加载 V-Scheduler 模型" : "Could not load V-Scheduler models"}</p>}
         {Array.isArray(catalog) && catalog.length === 0 && (
-          <DropdownMenuItem disabled>{zh ? "没有已授权的语音转写模型" : "No authorized transcription models"}</DropdownMenuItem>
+          <p role="status" className="px-2 text-ui-sm">{zh ? "没有已授权的语音转写模型" : "No authorized transcription models"}</p>
         )}
-      </DropdownMenuContent>
-    </DropdownMenu>
+      </PopoverContent>
+    </Popover>
   );
 }
 
