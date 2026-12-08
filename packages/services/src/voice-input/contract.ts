@@ -30,9 +30,11 @@ export type VoiceInputEvent =
  * 同一时间只有一个会话；新的 start 会取消上一个。只在桌面 base 连接注册给 renderer。
  */
 export interface IVoiceInputService {
+  /** Available for VOS account runtimes. Describes authorized transcription models. */
+  listModels?(): Promise<{ id: string; name: string }[]>;
   readonly onEvent: Event<VoiceInputEvent>;
   /** 立即返回；连接结果通过 onEvent 的 started / error 通知 */
-  start(params: { attemptId: string; language: "zh-CN" | "en-US" }): Promise<void>;
+  start(params: { attemptId: string; language: "zh-CN" | "en-US"; modelId?: string }): Promise<void>;
   /** 16kHz 单声道 PCM16LE；started 之前到达的音频按顺序缓存 */
   sendAudio(params: { attemptId: string; chunk: Uint8Array }): Promise<void>;
   /** 结束录音，等待 completed */

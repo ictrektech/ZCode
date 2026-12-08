@@ -322,3 +322,29 @@ E2E：`packages/desktop/test/e2e/ui-shell/composer/composer-voice-input.test.ts`
 - macOS 打包版（需手动验收，E2E 跑开发版且 mock 了系统权限接口）：在系统弹框中点「不允许」后，点「重新授权」能再次弹框；允许后可以录音。重置后当前进程仍读到 `denied` 时，重启 ZCode 后点击按钮能弹框。
 - 每种失败在 Host 或 UI 日志中有一条记录，日志中没有识别文本和凭据。
 - 深浅两套主题、中英文界面下按钮显示正确。
+
+## VOS 中的 V-Scheduler 语音转写模型
+
+麦克风旁的「语音识别模型」菜单按需加载当前 VOS 账户可访问且声明
+`audio/transcriptions` 接口的 V-Scheduler 模型，包括由 V-Voice、第三方和
+离线 ASR 上游提供的模型。聊天和语音合成模型不进入列表。选择项保留在当前
+输入框内。首次使用默认「自动选择」，优先使用已有的 SenseVoice，否则使用
+当前目录中的首个可用模型。目录为空或加载失败时，菜单给出可区分的状态。
+
+```mermaid
+sequenceDiagram
+  participant UI as Composer
+  participant Runtime as Account voice service
+  participant Scheduler as V-Scheduler
+  UI->>Runtime: listModels on menu open
+  Runtime->>Scheduler: Read models using current VOS account
+  UI->>Runtime: start with optional model ID
+  UI->>Runtime: finish recording
+  Runtime->>Scheduler: Recheck the allowed transcription catalog
+  Runtime->>Scheduler: Transcribe with the recorded model selection
+  Runtime-->>UI: Final text or error
+```
+
+每次录音开始时固定模型选择。模型被移除、权限变化或转写失败时返回错误，
+不把录音发送给另一个模型。VOS 通过账户运行时发请求，UI 不接触服务凭据。
+桌面 ZCode 沿用原语音服务，浏览器 App 的麦克风继续要求 HTTPS。

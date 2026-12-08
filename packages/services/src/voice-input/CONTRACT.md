@@ -12,3 +12,9 @@ Composer 语音输入（`docs/chat/composer-voice-input.md`）的本机 Host 服
 - 不设客户端超时，依赖服务端 start / idle / finish 超时。
 - 日志不记录识别文本、音频、ticket 和 JWT。
 - 只在桌面 base 连接暴露给 renderer，不进入远程 workspace RPC 合同和手机白名单。
+
+The VOS implementation adds optional `listModels()` and an optional `modelId`
+on `start`. The recording owns that selection until cancellation or final
+result. Before sending audio the account runtime checks the latest authorized
+transcription catalog. An explicit selection that disappeared returns
+`unavailable`; only an omitted selection uses automatic resolution.

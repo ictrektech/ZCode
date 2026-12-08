@@ -30,6 +30,11 @@ export interface ComposerVoiceInput {
   /** 当前环境可用（桌面、已登录、Host 提供服务） */
   available: boolean;
   state: VoiceInputState;
+  modelPicker?: {
+    selectedId: string;
+    select: (id: string) => void;
+    list: () => Promise<{ id: string; name: string }[]>;
+  };
   toggle: () => void;
   /**
    * 与点击停止一致地结束当前识别：发送尾块和 finish，等待最终结果替换语音文字。

@@ -7,6 +7,7 @@ const maxBytes = sampleRate * 2 * 120;
 interface Recording {
   attemptId: string;
   language: "zh" | "en";
+  modelId?: string;
   controller: AbortController;
   chunks: Uint8Array[];
   bytes: number;
@@ -44,6 +45,16 @@ export function createVosVoiceInputService(
 ): IVoiceInputService & { dispose(): void } {
   const emitter = new Emitter<VoiceInputEvent>();
   let current: Recording | undefined;
+  const headers = { authorization: "Bearer " + capability };
+
+  function fetchModels(signal: AbortSignal) {
+    return fetch(origin + "/v1/audio/models", { headers, signal, redirect: "error" });
+  }
+
+  async function readCatalog(response: Response) {
+    const catalog = await response.json() as { data: { id: string; name: string }[] };
+    return catalog.data;
+  }
 
   function release() {
     const recording = current;
@@ -58,17 +69,18 @@ export function createVosVoiceInputService(
   }
 
   async function transcribe(recording: Recording) {
-    const { attemptId, controller, language } = recording;
-    const headers = { authorization: "Bearer " + capability };
+    const { attemptId, controller, language, modelId } = recording;
     const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(120_000)]);
     try {
-      const models = await fetch(origin + "/v1/audio/models", { headers, signal, redirect: "error" });
+      const models = await fetchModels(signal);
       if (!models.ok) {
-        fail(recording, models.status === 401 ? "unauthorized" : "unavailable");
+        fail(recording, models.status === 401 || models.status === 403 ? "unauthorized" : "unavailable");
         return;
       }
-      const catalog = await models.json() as { data?: { id: string }[] };
-      const model = catalog.data?.find(item => /sensevoice/i.test(item.id)) ?? catalog.data?.[0];
+      const catalog = await readCatalog(models);
+      const model = modelId === undefined
+        ? (catalog.find(item => /sensevoice/i.test(item.id)) ?? catalog[0])
+        : catalog.find(item => item.id === modelId);
       if (!model) {
         fail(recording, "unavailable");
         return;
@@ -105,10 +117,15 @@ export function createVosVoiceInputService(
 
   return {
     onEvent: emitter.event,
-    async start({ attemptId, language }) {
+    async listModels() {
+      const response = await fetchModels(AbortSignal.timeout(15_000));
+      if (!response.ok) throw new Error("V-Scheduler ASR model discovery failed");
+      return readCatalog(response);
+    },
+    async start({ attemptId, language, modelId }) {
       release();
       current = {
-        attemptId, language: language === "zh-CN" ? "zh" : "en", bytes: 0, chunks: [],
+        attemptId, language: language === "zh-CN" ? "zh" : "en", modelId, bytes: 0, chunks: [],
         controller: new AbortController(), finishing: false,
       };
       emitter.fire({ attemptId, type: "started" });

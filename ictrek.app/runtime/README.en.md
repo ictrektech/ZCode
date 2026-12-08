@@ -112,9 +112,12 @@ link conflict in AI Album.
 
 ### Diagnose or propose a repair in a conversation
 
-Open an existing conversation. A VOS system administrator chooses
-**Model connections → VOS operations → Authorize this conversation**. Ask the
-agent to diagnose an application or machine. To review a repair, reopen the
+Open an existing conversation. In the composer permission menu choose
+**VOS operations → Authorize this conversation** as a VOS system administrator.
+**Model connections → VOS operations** also provides the conversation panel.
+For a new draft, send the first message to start the conversation before
+authorizing diagnostics. Both entries use the same conversation operations API.
+Ask the agent to diagnose an application or machine. To review a repair, reopen the
 same panel, check its operation and target, then choose **Confirm repair** or
 **Reject**. Conversation access lasts 15 minutes, is tied to the current
 browser sign-in and can be ended from this panel. Administrators can also
@@ -238,19 +241,27 @@ connection status and, when applicable, the current device-link QR code. Bot
 configuration and binding use existing authenticated host RPCs; the new
 transports expose no inbound public webhook.
 
-### V-Voice dictation and audio files
+### Dictation and audio transcription through V-Scheduler
 
 Open zcode inside VOS over HTTPS and allow the browser to use the microphone.
-Select the microphone in the conversation composer, dictate, then select it
-again to stop. zcode sends the recording to **V-Voice through V-Scheduler**
-using your current VOS account. The result appears in your draft for review.
-An active VOS session and an authorized V-Voice transcription model are
-required. No official ZCode sign-in is needed. If there is no microphone
-permission, attach the file and ask zcode to transcribe it using V-Voice.
-You can also ask to use a particular available compute placement.
+Use **Speech recognition model** beside the composer microphone to choose an
+authorized transcription model from V-Scheduler. V-Voice, third-party and
+offline ASR upstreams can all appear if they expose `audio/transcriptions`.
+**Automatic** prefers SenseVoice if present, otherwise the first available
+model. Click the microphone to record and click again to stop. The result
+appears in the draft. If a selected model is no longer available, choose
+another model and make a new recording. If microphone access is unavailable,
+attach an audio file and ask zcode to transcribe it. For a particular V-Voice
+compute placement, specify that placement when asking zcode to transcribe a file.
 
-Dictation reuses authenticated host RPC channel `voice-input`. `start`
-takes `attemptId` (identifier) and `language` (`zh-CN` or `en-US`). A new
+Dictation reuses authenticated host RPC channel `voice-input`. VOS
+`listModels()` takes no arguments and returns an array of objects with string
+`id` and `name`. An empty array means no authorized transcription models.
+The menu shows a loading failure if the catalog request fails. `start`
+takes `attemptId` (identifier), `language` (`zh-CN` or `en-US`), and optional
+`modelId` (an exact catalog ID). Omit `modelId` for automatic selection.
+An unknown or revoked ID returns `unavailable` when transcription starts.
+A new
 attempt releases the previous recording. `sendAudio` takes the same ID
 and `chunk` (binary, 16 kHz, mono PCM16 little-endian, at most 120 seconds
 of cumulative recording). Empty and odd-length chunks are ignored.
@@ -277,4 +288,4 @@ credential and an active VOS session. Multipart is required (415
 `voice_multipart_required`), with a positive request length (411
 `content_length_required`) no greater than 12 MiB (413
 `voice_audio_too_large`). The skill accepts files up to 10 MiB. Check
-V-Scheduler and V-Voice on discovery and inference failures.
+V-Scheduler and the selected upstream on discovery and inference failures.

@@ -35,7 +35,7 @@ export function VosConversationOps({ taskId }: { taskId: string }) {
         if (!controller.signal.aborted) setEnabled(active);
         const [reply, mode] = active ? await Promise.all([get("proposal"), get("host-mode")]) : [];
         const next = reply?.ok ? (await reply.json()).proposal : null;
-        const containers = mode?.ok && (await mode.json()).enabled === true;
+        const containers = mode?.ok === true && (await mode.json()).enabled === true;
         if (!controller.signal.aborted) {
           setProposal(next);
           setContainersEnabled(containers);

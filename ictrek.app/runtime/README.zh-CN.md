@@ -98,8 +98,8 @@ VOS 账户的权限。第三方供应商仍通过 ZCode 的既有接口配置。
 
 ### 在会话中诊断或提议修复
 
-VOS 系统管理员先打开一个现有会话，选择「模型连接 → VOS 运维 →
-授权当前会话诊断」，然后请 Agent 诊断应用或计算节点。要查看修复提议，
+VOS 系统管理员先打开一个现有会话，通过输入框的「权限 → VOS 运维」
+选择「授权当前会话诊断」，然后请 Agent 诊断应用或计算节点。也可从「模型连接 → VOS 运维」打开同一会话的授权面板。新草稿发送首条消息后即可授权。两个入口使用相同的会话运维接口。要查看修复提议，
 在同一会话重新打开面板，核对操作和目标后点「确认执行」或「拒绝」。
 授权与当前浏览器登录绑定，有效期 15 分钟，也可在面板内主动结束。
 会话授权后，管理员还可以选择「授权诊断本机应用容器」。Agent 可查看本机
@@ -200,16 +200,21 @@ HTTP 状态，错误标识为 `garm_identity_unavailable`、
 显示连接状态及可用的设备关联二维码。配置和绑定复用宿主的已认证 RPC，
 新增传输无需对外开放 webhook。
 
-### V-Voice 听写和音频转写
+### 用 V-Scheduler 听写和转写音频
 
-通过 HTTPS 在 VOS 内打开 zcode，并允许浏览器访问麦克风。点击会话输入框
-中的麦克风开始录音，再点一次停止。zcode 用当前 VOS 账户通过 **V-Scheduler
-调用 V-Voice**，将识别结果填入草稿，发送前可编辑。该功能需要有效 VOS
-会话和已授权的 V-Voice 识别模型。无法使用麦克风时，也可以附上音频文件，
-请 zcode 用 V-Voice 转写，或指定当前可用的计算节点。
+通过 HTTPS 在 VOS 内打开 zcode，并允许浏览器访问麦克风。从输入框麦克风旁的
+「语音识别模型」菜单选择当前账户在 V-Scheduler 已授权的转写模型。只要提供
+`audio/transcriptions` 接口，V-Voice、第三方和离线 ASR 上游均可使用。
+「自动选择」优先使用可用的 SenseVoice，否则使用列表中的第一个模型。点击
+麦克风录音，再点一次停止，文本会填入草稿。所选模型失效时，请换模型后重新录音。
+无法使用麦克风时，可上传音频文件并请 zcode 转写，也可以指定可用的 V-Voice
+计算位置。
 
-听写复用已认证的宿主 RPC 通道 `voice-input`。`start` 接收
-`attemptId`（识别会话标识）和 `language`（`zh-CN` 或 `en-US`）。
+听写复用已认证的宿主 RPC 通道 `voice-input`。VOS 的 `listModels()` 不接收
+参数，返回包含字符串 `id` 和 `name` 的记录数组。空数组表示没有已授权的模型，
+加载失败时菜单显示错误。 `start` 接收 `attemptId`（识别会话标识）、
+`language`（`zh-CN` 或 `en-US`）及可选 `modelId`。传入目录中的准确模型 ID，
+或省略该字段以自动选择。模型不存在或权限已撤销时，开始转写将返回 `unavailable`。
 新会话会释放前一段录音。`sendAudio` 接收同一 ID 和二进制 `chunk`
 （16 kHz 单声道小端 PCM16，累计最多 120 秒），忽略空块和奇数字节块。
 `finish` 接收同一 ID 后开始识别，`cancel` 接收同一 ID 后取消。
@@ -232,4 +237,4 @@ HTTP 状态，错误标识为 `garm_identity_unavailable`、
 415 `voice_multipart_required`。缺少有效请求长度返回 411
 `content_length_required`，封装后超过 12 MiB 返回 413
 `voice_audio_too_large`。技能接受不超过 10 MiB 的文件。发现或识别失败时，
-请查看 V-Scheduler 和 V-Voice 的运行状态。
+请查看 V-Scheduler 和所选模型上游的运行状态。

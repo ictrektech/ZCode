@@ -1,5 +1,5 @@
-import { memo, useEffect, useState } from "react";
-import { MicIcon } from "lucide-react";
+import { memo, useEffect, useRef, useState } from "react";
+import { ChevronDownIcon, MicIcon } from "lucide-react";
 import {
   TID_V4_COMPOSER_VOICE_INPUT,
   TID_V4_COMPOSER_VOICE_PERMISSION_GUIDE,
@@ -17,6 +17,10 @@ import {
   PopoverHeader,
   PopoverTitle,
 } from "@/components/ui/popover.js";
+import {
+  DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuRadioGroup,
+  DropdownMenuRadioItem, DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu.js";
 import { Spinner } from "@/components/ui/spinner.js";
 import { ControlHintTooltip } from "@/ControlHintTooltip.js";
 import { useZCodeIntl } from "@/i18n/IntlProvider.js";
@@ -156,6 +160,67 @@ function MicrophonePermissionGuideContent(props: { guide: MicrophonePermissionGu
   );
 }
 
+function VoiceModelMenu({
+  picker,
+  disabled,
+}: {
+  picker: NonNullable<ComposerVoiceInput["modelPicker"]>;
+  disabled: boolean;
+}) {
+  const { locale } = useZCodeIntl();
+  const zh = locale === "zh-CN";
+  const label = zh ? "语音识别模型" : "Speech recognition model";
+  const [catalog, setCatalog] = useState<Awaited<ReturnType<typeof picker.list>> | "loading" | "error">("loading");
+  const request = useRef(0);
+
+  return (
+    <DropdownMenu
+      onOpenChange={(open) => {
+        const id = ++request.current;
+        if (!open) return;
+        setCatalog("loading");
+        void picker.list().then(
+          (models) => { if (id === request.current) setCatalog(models); },
+          () => { if (id === request.current) setCatalog("error"); },
+        );
+      }}
+    >
+      <DropdownMenuTrigger asChild>
+        <Button
+          type="button"
+          variant="ghost"
+          size="sm"
+          className="h-8 w-5 shrink-0 px-0"
+          aria-label={label}
+          title={label}
+          data-testid="v4-composer-voice-model"
+          disabled={disabled}
+        >
+          <ChevronDownIcon className="size-3.5" />
+        </Button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end" side="top" className="max-h-[50vh] max-w-[min(90vw,24rem)] overflow-auto">
+        <DropdownMenuRadioGroup value={picker.selectedId}>
+          <DropdownMenuRadioItem value="" onSelect={() => picker.select("")}>{zh ? "自动选择" : "Automatic"}</DropdownMenuRadioItem>
+          {Array.isArray(catalog) && catalog.map(({ id, name }) => (
+            <DropdownMenuRadioItem key={id} value={id} onSelect={() => picker.select(id)}>
+              <span className="min-w-0">
+                <span className="block break-all">{name}</span>
+                {id !== name && <span className="block break-all text-ui-xs text-muted-foreground">{id}</span>}
+              </span>
+            </DropdownMenuRadioItem>
+          ))}
+        </DropdownMenuRadioGroup>
+        {catalog === "loading" && <DropdownMenuItem disabled>{zh ? "正在获取模型…" : "Loading models…"}</DropdownMenuItem>}
+        {catalog === "error" && <DropdownMenuItem disabled>{zh ? "无法加载 V-Scheduler 模型" : "Could not load V-Scheduler models"}</DropdownMenuItem>}
+        {Array.isArray(catalog) && catalog.length === 0 && (
+          <DropdownMenuItem disabled>{zh ? "没有已授权的语音转写模型" : "No authorized transcription models"}</DropdownMenuItem>
+        )}
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
+}
+
 /**
  * Composer 右侧工具栏的语音输入入口，位于发送 / 停止按钮左侧。
  * 空闲时是麦克风按钮；录音中扩展为浅蓝胶囊：左侧蓝色波形，右侧蓝色停止方块（sky 色系 token）。
@@ -168,6 +233,7 @@ export const VoiceInputButton = memo(function VoiceInputButton(props: {
   onToggle: () => void;
   subscribeLevel: ComposerVoiceInput["subscribeLevel"];
   permissionGuide: MicrophonePermissionGuide;
+  modelPicker?: ComposerVoiceInput["modelPicker"];
   /** 当前生效的快捷键 label；未分配时为空串，不显示 */
   shortcut: string;
   /** 输入框不可用时禁用（docs/chat/composer-voice-input.md「范围」） */
@@ -178,65 +244,68 @@ export const VoiceInputButton = memo(function VoiceInputButton(props: {
   const active = props.state !== "idle";
   const guide = props.permissionGuide;
   return (
-    <Popover
-      open={guide.available && guide.phase !== null}
-      onOpenChange={(open) => {
-        if (!open) guide.close();
-      }}
-    >
-      <PopoverAnchor asChild>
-        <span
-          className={
-            "flex shrink-0 items-center rounded-full transition-colors duration-200 ease-out motion-reduce:transition-none " +
-            (active ? "bg-voice-input-surface" : "")
-          }
-        >
+    <div className="flex shrink-0 items-center">
+      <Popover
+        open={guide.available && guide.phase !== null}
+        onOpenChange={(open) => {
+          if (!open) guide.close();
+        }}
+      >
+        <PopoverAnchor asChild>
           <span
-            data-voice-pill-expanded={active}
             className={
-              "grid transition-[grid-template-columns,opacity] duration-200 ease-out motion-reduce:transition-none " +
-              (active ? "grid-cols-[1fr] opacity-100" : "grid-cols-[0fr] opacity-0")
+              "flex shrink-0 items-center rounded-full transition-colors duration-200 ease-out motion-reduce:transition-none " +
+              (active ? "bg-voice-input-surface" : "")
             }
           >
-            <span className="min-w-0 overflow-hidden">
-              {active ? (
-                <VoiceInputWaveform
-                  active={props.state === "recording"}
-                  subscribeLevel={props.subscribeLevel}
-                />
-              ) : null}
-            </span>
-          </span>
-          <ControlHintTooltip title={title} shortcut={props.shortcut || undefined}>
-            <Button
-              type="button"
-              variant="ghost"
-              size="icon-md"
-              data-testid={TID_V4_COMPOSER_VOICE_INPUT}
-              data-voice-state={props.state}
-              aria-label={title}
-              aria-pressed={active}
-              disabled={props.disabled}
-              // 识别中等待服务端结果，不响应点击；用 aria-disabled 保留 hover 提示。
-              aria-disabled={props.state === "finishing" || undefined}
-              // 按下按钮不抢走输入框焦点：语音文字写在原光标处，用户也能直接继续打字来停止语音输入。
-              onMouseDown={(event) => event.preventDefault()}
-              onClick={props.state === "finishing" ? undefined : props.onToggle}
-              className="shrink-0 rounded-full"
+            <span
+              data-voice-pill-expanded={active}
+              className={
+                "grid transition-[grid-template-columns,opacity] duration-200 ease-out motion-reduce:transition-none " +
+                (active ? "grid-cols-[1fr] opacity-100" : "grid-cols-[0fr] opacity-0")
+              }
             >
-              {props.state === "idle" ? (
-                <MicIcon className="size-4" />
-              ) : props.state === "recording" ? (
-                <span className="size-2.5 rounded-[3px] bg-voice-input-wave" />
-              ) : (
-                <Spinner className="size-4" />
-              )}
-              <span className="sr-only">{title}</span>
-            </Button>
-          </ControlHintTooltip>
-        </span>
-      </PopoverAnchor>
-      <MicrophonePermissionGuideContent guide={guide} />
-    </Popover>
+              <span className="min-w-0 overflow-hidden">
+                {active ? (
+                  <VoiceInputWaveform
+                    active={props.state === "recording"}
+                    subscribeLevel={props.subscribeLevel}
+                  />
+                ) : null}
+              </span>
+            </span>
+            <ControlHintTooltip title={title} shortcut={props.shortcut || undefined}>
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon-md"
+                data-testid={TID_V4_COMPOSER_VOICE_INPUT}
+                data-voice-state={props.state}
+                aria-label={title}
+                aria-pressed={active}
+                disabled={props.disabled}
+                // 识别中等待服务端结果，不响应点击；用 aria-disabled 保留 hover 提示。
+                aria-disabled={props.state === "finishing" || undefined}
+                // 按下按钮不抢走输入框焦点：语音文字写在原光标处，用户也能直接继续打字来停止语音输入。
+                onMouseDown={(event) => event.preventDefault()}
+                onClick={props.state === "finishing" ? undefined : props.onToggle}
+                className="shrink-0 rounded-full"
+              >
+                {props.state === "idle" ? (
+                  <MicIcon className="size-4" />
+                ) : props.state === "recording" ? (
+                  <span className="size-2.5 rounded-[3px] bg-voice-input-wave" />
+                ) : (
+                  <Spinner className="size-4" />
+                )}
+                <span className="sr-only">{title}</span>
+              </Button>
+            </ControlHintTooltip>
+          </span>
+        </PopoverAnchor>
+        <MicrophonePermissionGuideContent guide={guide} />
+      </Popover>
+      {props.modelPicker && <VoiceModelMenu picker={props.modelPicker} disabled={props.disabled || active} />}
+    </div>
   );
 });

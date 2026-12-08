@@ -18,8 +18,7 @@ export async function discoverVoice(path, token) {
   if (!reply.ok) return { status: reply.status, body: { error: "voice_discovery_failed" } };
   const payload = await reply.json();
   if (path === "/v1/audio/models") {
-    const data = (payload.models ?? []).filter(model => model.upstream_id === "app-v-voice" &&
-      typeof model.id === "string" && model.endpoints?.some?.(endpoint =>
+    const data = (payload.models ?? []).filter(model => typeof model.id === "string" && model.endpoints?.some?.(endpoint =>
         typeof endpoint === "string" && endpoint.replace(/^\/?(?:v1\/)?/, "") === "audio/transcriptions",
       )).map(model => ({ id: model.qualified ?? model.id, name: model.name ?? model.id }));
     return { status: 200, body: { data } };

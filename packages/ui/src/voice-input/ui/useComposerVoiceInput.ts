@@ -17,7 +17,7 @@
  * - 日志走 logger.lifecycle：生产构建下普通 renderer 日志是 no-op，失败原因必须能落盘排查；
  *   每次录音只有几条，不随音频块增长。
  */
-import { useCallback, useEffect, useRef, useState, type MutableRefObject } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type MutableRefObject } from "react";
 import { useOptionalPlatform } from "@/hooks/usePlatform.js";
 import { useBaseWorkspaceServices } from "@/hooks/useWorkspaceServices.js";
 import { useZCodeIntl } from "@/i18n/IntlProvider.js";
@@ -77,6 +77,16 @@ export function useComposerVoiceInput(options: {
   const showPermissionGuide = permissionGuide.show;
 
   const [state, setState] = useState<VoiceInputState>("idle");
+  const [voiceModelId, setVoiceModelId] = useState("");
+  const modelPicker = useMemo(() => {
+    const list = voiceInputService?.listModels;
+    if (systemLocaleSource !== "vos" || !list) return undefined;
+    return {
+      selectedId: voiceModelId,
+      select: setVoiceModelId,
+      list,
+    };
+  }, [systemLocaleSource, voiceInputService, voiceModelId]);
   const attemptRef = useRef<Attempt | null>(null);
   // 音量只推给订阅者（音量点阵），不进入本 hook 的 state，避免 Composer 每 100ms 重新渲染。
   const levelListenersRef = useRef(new Set<(peak: number) => void>());
@@ -258,6 +268,7 @@ export function useComposerVoiceInput(options: {
     await voiceInputService.start({
       attemptId: attempt.id,
       language: locale.startsWith("zh") ? "zh-CN" : "en-US",
+      ...(voiceModelId ? { modelId: voiceModelId } : {}),
     });
     try {
       const capture = await startPcmCapture({
@@ -284,7 +295,7 @@ export function useComposerVoiceInput(options: {
         message: error instanceof Error ? error.message : String(error),
       });
     }
-  }, [fail, inputApiRef, locale, microphone, voiceInputService]);
+  }, [fail, inputApiRef, locale, microphone, voiceInputService, voiceModelId]);
 
   const toggle = useCallback(() => {
     if (blockedRef.current) return;
@@ -338,5 +349,5 @@ export function useComposerVoiceInput(options: {
     return () => window.removeEventListener("keydown", handleKeyDown, true);
   }, [stopAttempt, state]);
 
-  return { available, state, toggle, settle, subscribeLevel, permissionGuide };
+  return { available, state, toggle, settle, subscribeLevel, permissionGuide, modelPicker };
 }

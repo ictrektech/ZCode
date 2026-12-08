@@ -14,7 +14,7 @@ const request = {
 };
 async function get(path, options = {}) {
   const response = await fetch(origin + "/v1/audio/" + path, { ...request, ...options });
-  if (!response.ok) throw new Error("V-Voice returned HTTP " + response.status);
+  if (!response.ok) throw new Error("V-Scheduler audio API returned HTTP " + response.status);
   return response.json();
 }
 
@@ -35,7 +35,7 @@ if (!file) {
     const { data } = await get("models");
     const model = selection ? data.find(item => item.id === selection) :
       data.find(item => /sensevoice/i.test(item.id)) ?? data[0];
-    if (!model) throw new Error("No authorized V-Voice model is available");
+    if (!model) throw new Error("No authorized V-Scheduler transcription model is available");
     form.set("model", model.id);
     form.set("response_format", "json");
   }
@@ -43,6 +43,6 @@ if (!file) {
   if (executor && (response.deployment_id !== selection || response.executor_id !== executor ||
       response.node_id !== node)) throw new Error("The transcription ran at a different placement");
   const result = executor ? response.transcription : response;
-  if (typeof result?.text !== "string") throw new Error("V-Voice returned no transcript");
+  if (typeof result?.text !== "string") throw new Error("V-Scheduler returned no transcript");
   console.log(JSON.stringify(result));
 }

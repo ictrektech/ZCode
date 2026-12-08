@@ -2831,6 +2831,7 @@ function ConversationComposerImpl({
             onToggle={voiceInput.toggle}
             subscribeLevel={voiceInput.subscribeLevel}
             permissionGuide={voiceInput.permissionGuide}
+            modelPicker={voiceInput.modelPicker}
             shortcut={voiceInputShortcut}
             disabled={voiceInputBlocked}
           />
@@ -2882,6 +2883,7 @@ function ConversationComposerImpl({
       voiceInput.toggle,
       voiceInput.subscribeLevel,
       voiceInput.permissionGuide,
+      voiceInput.modelPicker,
       voiceInputShortcut,
       voiceInputBlocked,
       composerUsage,
@@ -2937,6 +2939,8 @@ function ConversationComposerImpl({
     () => (
       <>
         <V4ComposerModeSwitch
+          key={sessionId ?? "draft"}
+          sessionId={sessionId}
           workspacePath={workspacePath}
           workspaceIdentity={workspaceIdentity}
           provider={provider}

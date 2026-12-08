@@ -1,6 +1,6 @@
 import { modeTriggerColor } from "@/chat-input-toolbar/display-help.js";
-import { memo, useCallback, useMemo } from "react";
-import { LightbulbIcon, XIcon, ChevronDownIcon } from "lucide-react";
+import { memo, useCallback, useMemo, useRef, useState } from "react";
+import { LightbulbIcon, XIcon, ChevronDownIcon, WrenchIcon } from "lucide-react";
 import {
   ZCODE_AGENT_PROVIDER,
   getZCodeAgentAvailableModes,
@@ -17,10 +17,13 @@ import {
   DropdownMenuTrigger,
   DropdownMenuContent,
   DropdownMenuCheckboxItem,
+  DropdownMenuItem,
   DropdownMenuRadioGroup,
   DropdownMenuRadioItem,
   DropdownMenuSeparator,
 } from "@/components/ui/dropdown-menu.js";
+import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog.js";
+import { VosConversationOps } from "@/vos-operations/index.js";
 import { RollingToolbarLabel } from "@/chat-input-toolbar/RollingToolbarLabel.js";
 import { Button } from "@/components/ui/button.js";
 import { cn } from "@/components/lib/utils.js";
@@ -45,6 +48,7 @@ function noop(): void {}
 
 /** Plan 是独立勾选项，三种权限仍为单选；只编辑草稿，不向 Runtime 发切换命令。 */
 function V4ComposerModeSwitchImpl({
+  sessionId,
   provider,
   draftConfig,
   disabled,
@@ -53,6 +57,7 @@ function V4ComposerModeSwitchImpl({
   onSwitchMode,
 }: Pick<
   V4ComposerToolbarProps,
+  | "sessionId"
   | "workspacePath"
   | "workspaceIdentity"
   | "provider"
@@ -62,7 +67,12 @@ function V4ComposerModeSwitchImpl({
   | "onConfigPickerOpenChange"
   | "onSwitchMode"
 >) {
-  const { intl } = useZCodeIntl();
+  const { intl, locale, systemLocaleSource } = useZCodeIntl();
+  const zh = locale === "zh-CN";
+  const vosOpsLabel = zh ? "VOS 运维" : "VOS operations";
+  const [opsOpen, setOpsOpen] = useState(false);
+  const openingOps = useRef(false);
+  const modeTrigger = useRef<HTMLButtonElement>(null);
   // 原草稿回调随 scope 换代，旧确认不能把权限写入后来选中的任务。
   const confirmMode = useYoloModeConfirmation(disabled ? null : onSwitchMode, draftConfig?.mode);
   const requestSwitchMode = useCallback(
@@ -126,6 +136,7 @@ function V4ComposerModeSwitchImpl({
         >
           <DropdownMenuTrigger asChild>
             <Button
+              ref={modeTrigger}
               variant="ghost"
               size="sm"
               disabled={disabled}
@@ -152,6 +163,7 @@ function V4ComposerModeSwitchImpl({
           className="w-64"
           onCloseAutoFocus={(event) => {
             event.preventDefault();
+            if (openingOps.current) return;
             if (!useConfirmDialogStore.getState().pendingRequest && !isCoarseTouchDevice())
               document
                 .querySelector<HTMLElement>(`[data-testid="${TID_V4_COMPOSER_INPUT}"]`)
@@ -201,8 +213,44 @@ function V4ComposerModeSwitchImpl({
               );
             })}
           </DropdownMenuRadioGroup>
+          {systemLocaleSource === "vos" && (
+            <>
+              <DropdownMenuSeparator />
+              <DropdownMenuItem
+                data-testid="chat-mode-vos-operations"
+                className="gap-3 py-2"
+                onSelect={() => {
+                  openingOps.current = true;
+                  setOpsOpen(true);
+                }}
+              >
+                <WrenchIcon className="size-4 shrink-0" />
+                {vosOpsLabel}
+              </DropdownMenuItem>
+            </>
+          )}
         </DropdownMenuContent>
       </DropdownMenu>
+      {opsOpen && systemLocaleSource === "vos" && (
+        <Dialog open onOpenChange={setOpsOpen}>
+          <DialogContent
+            className="max-h-[85vh] max-w-[min(94vw,36rem)] overflow-auto"
+            onCloseAutoFocus={(event) => {
+              event.preventDefault();
+              openingOps.current = false;
+              modeTrigger.current?.focus();
+            }}
+          >
+            <DialogTitle>{vosOpsLabel}</DialogTitle>
+            <DialogDescription>
+              {sessionId
+                ? (zh ? "管理当前会话的诊断授权和修复提议。" : "Manage diagnostic access and repair proposals for this conversation.")
+                : (zh ? "发送首条消息开始会话，再回来授权诊断。" : "Send the first message to start a conversation before authorizing diagnostics.")}
+            </DialogDescription>
+            {sessionId && <VosConversationOps taskId={sessionId} />}
+          </DialogContent>
+        </Dialog>
+      )}
       {draftConfig?.planEnabled && (
         <span data-testid="v4-composer-plan-marker" className="flex items-center gap-1">
           <span

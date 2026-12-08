@@ -21,11 +21,11 @@ You can also add third-party providers in Settings. The account menu includes
 **VOS Guide and API** and **Manage Bots**. Projects and settings use the
 application storage selected at installation.
 
-In **Model connections → VOS operations**, VOS system administrators can authorize diagnostics for the current conversation and confirm the agent’s repair proposals. If automatic AI Album authorization is unavailable, use **Model connections → Connect AI Album** to save a key for the current account.
+VOS system administrators can authorize diagnostics and confirm repair proposals from **VOS operations** in the composer permission menu or **Model connections → VOS operations**. If automatic AI Album authorization is unavailable, use **Model connections → Connect AI Album** to save a key for the current account.
 
 Open **Model connections → Gitea and GARM** for Actions and runner status. Use `vos-gitea` MCP or the bundled VOS skills from a conversation. The reimbursement skill uses V-Lens and exports XLSX. Configure IM channels in **Manage Bots**.
 
-On VOS over HTTPS, the composer microphone uses V-Voice through V-Scheduler. The bundled skill also transcribes audio files.
+On VOS over HTTPS, use **Speech recognition model** next to the composer microphone to choose an authorized V-Scheduler transcription model. The bundled skill also transcribes audio files.
 
 See the [VOS release instructions](ictrek.app/README.md) for building and releasing.
 

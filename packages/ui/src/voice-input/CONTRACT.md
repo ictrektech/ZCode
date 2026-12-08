@@ -21,3 +21,8 @@ Composer 语音输入的 UI 模块（`docs/chat/composer-voice-input.md`）。
 - 不加客户端超时，依赖服务端超时。
 - 可用条件：`platform.microphone` 存在、base 连接提供 `voiceInputService`、已登录。
 - 401 不在本模块提示，由全局登录失效弹窗处理。
+
+VOS exposes a model menu beside the microphone. The hook owns the current
+composer selection and sends it at the beginning of each attempt. The menu
+refreshes the account catalog on open. The desktop service and its controls
+continue to use their existing model selection.

@@ -40,8 +40,23 @@ if (process.argv[2] === "fixture") {
     }
     if (req.url === "/api/v1/models") {
       return res.end(JSON.stringify({
-        models: [{ qualified: `smoke/model-${identity}`, endpoints: ["chat/completions"], kind: "chat" }],
+        models: [
+          { id: "chat", qualified: `smoke/model-${identity}`, endpoints: ["chat/completions"], kind: "chat" },
+          { id: "tts", name: "Synthetic speech synthesis", endpoints: ["audio/speech"] },
+          { id: "sensevoice", name: "Synthetic SenseVoice", qualified: "v-voice/sensevoice", upstream_id: "app-v-voice", endpoints: ["/v1/audio/transcriptions"] },
+          ...(identity === "a" ? [{ id: "asr-a", name: "Synthetic external ASR", qualified: "external/asr-a", upstream_id: "external", endpoints: ["audio/transcriptions"] }] : []),
+        ],
       }));
+    }
+    if (req.url === "/v1/audio/transcriptions" && req.method === "POST") {
+      const chunks = [];
+      for await (const chunk of req) chunks.push(chunk);
+      const body = Buffer.concat(chunks).toString("latin1");
+      if (identity === "a" && body.includes('name="model"\r\n\r\nexternal/asr-a\r\n') && body.includes("RIFF")) {
+        return res.end(JSON.stringify({ text: "Synthetic external ASR transcript" }));
+      }
+      res.statusCode = 403;
+      return res.end("{}");
     }
     if (req.url === "/v1000/rbac/permission/my") {
       return res.end(JSON.stringify({ code: 0, data: { is_super_admin: identity === "a" } }));
