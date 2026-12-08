@@ -1,3 +1,7 @@
+import { randomBytes } from "node:crypto";
+import { mkdir, readFile, rename, rm, writeFile } from "node:fs/promises";
+import { join } from "node:path";
+
 const appOrigins = {
   office: process.env.VOS_OFFICE_URL ?? "http://v-office-storage:5000",
   "image-studio": process.env.VOS_IMAGE_STUDIO_URL ?? "http://image-studio-backend:5000",
@@ -28,6 +32,47 @@ const allowed = {
   },
 };
 
+const albumKeyDirectory = "/data/gateway/album-keys";
+
+function albumKeyFile(record) {
+  if (!/^[a-f0-9]{40}$/.test(record.namespace)) throw new Error("Invalid VOS account namespace");
+  return join(albumKeyDirectory, record.namespace);
+}
+
+export async function readAlbumKey(record) {
+  try {
+    return await readFile(albumKeyFile(record), "utf8");
+  } catch (error) {
+    if (error.code !== "ENOENT") throw error;
+    return undefined;
+  }
+}
+
+export async function setAlbumKey(record, key) {
+  const path = albumKeyFile(record);
+  if (key === null) {
+    await rm(path, { force: true });
+    return;
+  }
+  const response = await fetch(appOrigins.album + "/users/me", {
+    headers: { "x-api-key": key },
+    signal: AbortSignal.timeout(10_000),
+    redirect: "error",
+  }).catch(() => undefined);
+  if ([401, 403].includes(response?.status)) return "album_key_rejected";
+  if (!response?.ok) return "album_unavailable";
+  const account = await response.json().catch(() => undefined);
+  if (typeof account?.id !== "string" || !account.id) return "album_unavailable";
+  await mkdir(albumKeyDirectory, { recursive: true, mode: 0o700 });
+  const temporary = path + "." + randomBytes(8).toString("hex");
+  try {
+    await writeFile(temporary, key, { flag: "wx", mode: 0o600 });
+    await rename(temporary, path);
+  } finally {
+    await rm(temporary, { force: true });
+  }
+}
+
 async function albumCredential(tenant, platformToken) {
   const cached = tenant.albumCredential;
   if (cached?.platformToken === platformToken && cached.expires > Date.now()) return cached.promise;
@@ -42,9 +87,11 @@ async function albumCredential(tenant, platformToken) {
         signal: AbortSignal.timeout(15_000),
       });
       if ([401, 403].includes(response.status)) return undefined;
-      if (!response.ok) throw new Error("AI Album token exchange failed");
+      if (response.status === 404 || response.status === 405) return { status: 503, error: "album_exchange_unavailable" };
+      if (response.status === 409) return { status: 409, error: "album_account_conflict" };
+      if (!response.ok) return { status: 502, error: "album_exchange_failed" };
       const { apiKey } = await response.json();
-      return typeof apiKey === "string" && apiKey ? apiKey : undefined;
+      return typeof apiKey === "string" && apiKey ? { key: apiKey } : undefined;
     })(),
   };
   tenant.albumCredential = credential;
@@ -52,7 +99,7 @@ async function albumCredential(tenant, platformToken) {
     return await credential.promise;
   } finally {
     const key = await credential.promise.catch(() => undefined);
-    if (!key && tenant.albumCredential === credential) delete tenant.albumCredential;
+    if (!key?.key && tenant.albumCredential === credential) delete tenant.albumCredential;
   }
 }
 
@@ -69,7 +116,11 @@ export async function vosAppTarget(url, method, tenant, platformToken) {
   if (app !== "album") {
     return { destination, streamableMcp: app === "photocraft" && path === "/mcp" };
   }
-  const key = path === "/server/ping" ? undefined : await albumCredential(tenant, platformToken);
-  if (!key && path !== "/server/ping") return { status: 401, error: "album_identity_unavailable" };
-  return { destination, albumKey: key, usePlatformBearer: false };
+  if (path === "/server/ping") return { destination, usePlatformBearer: false };
+  const manualKey = await readAlbumKey(tenant.record);
+  if (manualKey) return { destination, albumKey: manualKey, usePlatformBearer: false };
+  const credential = await albumCredential(tenant, platformToken);
+  if (credential?.error) return credential;
+  if (!credential?.key) return { status: 401, error: "album_identity_unavailable" };
+  return { destination, albumKey: credential.key, usePlatformBearer: false };
 }

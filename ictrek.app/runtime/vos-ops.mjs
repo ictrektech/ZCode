@@ -698,7 +698,7 @@ function snapshotKey(action, row) {
 }
 
 export function createVosOps({ sessionFor, tokenFor, agentSessionAllowed = async () => false, sessionExists = async () => false, browserSessionActive = () => false,
-  userinfoUrl, readBody, respond, daemon = dockerJson,
+  enableConversationGrants = false, userinfoUrl, readBody, respond, daemon = dockerJson,
   daemonCall = engine, platform = vos, now = Date.now, audit = console.info,
   scheduler = schedulerCall, inference = inferenceCall, probe }) {
   // A default parameter is evaluated in the parameter scope, which cannot see
@@ -706,6 +706,7 @@ export function createVosOps({ sessionFor, tokenFor, agentSessionAllowed = async
   probe ??= probePort;
   const grants = new Map();
   const hostModes = new Map();
+  const conversationGrants = new Map();
   const proposals = new Map();
   const grantTtl = 15 * 60 * 1000;
   // The last node list each administrator successfully read. Only an
@@ -1393,16 +1394,21 @@ export function createVosOps({ sessionFor, tokenFor, agentSessionAllowed = async
       const session = agent?.session ?? sessionFor(req);
       if (!session) throw new OpsError(401, 'sign-in-required');
       const sessionScoped = agent || path.startsWith('/host-') || path === '/proposal' ||
-        path === '/confirm-proposal' || path === '/containers';
+        path === '/confirm-proposal' || path === '/containers' || path === '/conversation';
       const sessionId = agent?.sessionId ?? url.searchParams.get('sessionId');
       const key = JSON.stringify([session.subject, sessionId]);
       const mode = hostModes.get(key);
       const hostEnabled = () => Boolean(mode && hostModes.get(key) === mode && mode.expires > now() &&
         browserSessionActive(mode.sid, session.subject) && (agent || mode.sid === session.sid));
       const conversation = () => sessionExists(session.subject, sessionId);
-      const vosEnabled = () => agentSessionAllowed(session.subject, sessionId);
+      const conversationGrant = conversationGrants.get(key);
+      const vosEnabled = () => enableConversationGrants
+        ? Boolean(conversationGrant && conversationGrants.get(key) === conversationGrant &&
+          conversationGrant.sid === session.sid && conversationGrant.expires > now() &&
+          browserSessionActive(session.sid, session.subject))
+        : agentSessionAllowed(session.subject, sessionId);
       if (sessionScoped && !/^[a-zA-Z0-9_-]{1,128}$/.test(sessionId ?? '')) throw denied();
-      if (sessionScoped && !path.startsWith('/host-') &&
+      if (sessionScoped && path !== '/conversation' && !path.startsWith('/host-') &&
           !(hostEnabled() ? await conversation() : await vosEnabled())) throw denied();
       if (agent && path.startsWith('/host-') && !hostEnabled()) throw denied();
       const token = await tokenFor(session);
@@ -1411,6 +1417,33 @@ export function createVosOps({ sessionFor, tokenFor, agentSessionAllowed = async
       const permissions = await platform(token, '/v1000/rbac/permission/my', undefined, base);
       if (permissions.is_super_admin !== true) throw denied();
       const { sid } = session;
+      if (path === '/conversation' && !agent && enableConversationGrants) {
+        if (req.method === 'GET') {
+          respond(res, 200, { enabled: Boolean(await vosEnabled()) });
+          return;
+        }
+        const { enabled } = await readBody(req).catch(() => { throw new OpsError(400, 'invalid-body'); });
+        if (req.method !== 'POST' || typeof enabled !== 'boolean') throw new OpsError(400, 'invalid-body');
+        if (conversationGrant && conversationGrant.expires > now() &&
+            browserSessionActive(conversationGrant.sid, session.subject) && conversationGrant.sid !== sid) {
+          throw new OpsError(409, 'another-browser-authorized');
+        }
+        for (const [k, active] of conversationGrants) {
+          if (active.expires <= now()) {
+            conversationGrants.delete(k);
+            proposals.delete(k);
+          }
+        }
+        if (enabled) {
+          if (conversationGrants.size >= 128 && !conversationGrants.has(key)) throw new OpsError(429, 'too-many-grants');
+          conversationGrants.set(key, { sid, expires: now() + grantTtl });
+        } else {
+          conversationGrants.delete(key);
+        }
+        proposals.delete(key);
+        respond(res, 200, { enabled });
+        return;
+      }
       if (path === '/host-mode') {
         if (req.method === 'GET') {
           respond(res, 200, { available: true, enabled: hostEnabled() });
@@ -1486,7 +1519,7 @@ export function createVosOps({ sessionFor, tokenFor, agentSessionAllowed = async
             ? { ids, items: await cleanupTargets(action, ids, token, base) }
             : { id, item: await target(action, id, token, base) };
           if (reportPending()) return;
-          if (HOST_ACTIONS.has(action) && !hostEnabled()) throw denied();
+          if (HOST_ACTIONS.has(action) ? !hostEnabled() : !await vosEnabled()) throw denied();
           proposals.set(key, { action, ...targets, confirmation: randomBytes(32).toString('hex'), expires: now() + 120000 });
           respond(res, 200, { action, ...(ids ? { ids } : { id }), pending: true, executed: false, expiresIn: 120 });
           return;
@@ -1708,5 +1741,9 @@ export function createVosOps({ sessionFor, tokenFor, agentSessionAllowed = async
         ...(error instanceof OpsError && error.detail ? { detail: error.detail } : {}) });
     }
   }
+  handle.conversationOwner = (subject, sessionId) => {
+    const grant = conversationGrants.get(JSON.stringify([subject, sessionId]));
+    return grant?.expires > now() ? grant.sid : undefined;
+  };
   return handle;
 }

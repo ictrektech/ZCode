@@ -9,7 +9,7 @@ import { tenantLoopback } from "./addressing.mjs";
 import { upsertUser } from "./users.mjs";
 import { verifyVosToken } from "./vos-auth.mjs";
 import { schedulerModels } from "./scheduler-models.mjs";
-import { vosAppTarget } from "./vos-apps.mjs";
+import { readAlbumKey, setAlbumKey, vosAppTarget } from "./vos-apps.mjs";
 import { createVosOps, OPS_PATH } from "./vos-ops.mjs";
 
 const base = "/app/com.ictrek.zcode/";
@@ -192,27 +192,34 @@ function transport(runtime, req, path, headers, callback) {
 
 const opsRoutes = {
   GET: new Set(["inventory", "status", "logs", "app-logs", "diagnose", "nodes", "nodes/apps",
-    "nodes/diagnose", "backends", "backend-diagnose", "backend-logs", "deployments", "issues"]),
-  POST: new Set(["authorize", "close", "preview", "execute"]),
+    "nodes/diagnose", "backends", "backend-diagnose", "backend-logs", "deployments", "issues", "conversation", "proposal"]),
+  POST: new Set(["authorize", "close", "preview", "execute", "conversation", "confirm-proposal"]),
 };
 
+async function readSmallJson(req) {
+  const chunks = [];
+  let length = 0;
+  for await (const chunk of req) {
+    length += chunk.length;
+    if (length > 16_384) throw new Error("VOS operations request is too large");
+    chunks.push(chunk);
+  }
+  return JSON.parse(Buffer.concat(chunks));
+}
+
 const ops = createVosOps({
+  enableConversationGrants: true,
+  browserSessionActive(sid, subject) {
+    const session = sessions.get(sid);
+    return session?.expires > Date.now() && session.record.subject === subject;
+  },
   sessionFor(req) {
     const session = sessionFor(req);
     return session && { sid: sessionId(req), subject: session.record.subject, token: session.token };
   },
   tokenFor: session => session.token,
   userinfoUrl: () => process.env.VOS_OIDC_USERINFO_URL ?? "http://172.17.0.1:8105/v1000/oauth2/userinfo",
-  async readBody(req) {
-    const chunks = [];
-    let length = 0;
-    for await (const chunk of req) {
-      length += chunk.length;
-      if (length > 16_384) throw new Error("VOS operations request is too large");
-      chunks.push(chunk);
-    }
-    return JSON.parse(Buffer.concat(chunks));
-  },
+  readBody: readSmallJson,
   respond: json,
 });
 
@@ -232,6 +239,30 @@ const web = createServer(async (req, res) => {
         "set-cookie": `zcode_vos=; Path=${base}; HttpOnly; SameSite=Strict; Max-Age=0${secure}`,
       });
       return res.end();
+    }
+    if (path === "_vos/album-connection") {
+      const session = sessionFor(req);
+      if (!session) return json(res, 401, { error: "vos_session_required" });
+      const { record } = session;
+      if (req.headers["x-zcode-vos"] !== "1" ||
+          (req.headers["sec-fetch-site"] && req.headers["sec-fetch-site"] !== "same-origin")) {
+        return json(res, 403, { error: "invalid_origin_or_content_type" });
+      }
+      if (req.method === "GET") {
+        return json(res, 200, { manual: Boolean(await readAlbumKey(record)) });
+      }
+      if (!["POST", "DELETE"].includes(req.method)) return json(res, 405, { error: "method_not_allowed" });
+      if (!browserOriginAllowed(req) || (req.method === "POST" && req.headers["content-type"] !== "application/json")) {
+        return json(res, 403, { error: "invalid_origin_or_content_type" });
+      }
+      const body = req.method === "POST" ? await readSmallJson(req).catch(() => null) : null;
+      const key = typeof body?.apiKey === "string" ? body.apiKey.trim() : undefined;
+      if (req.method === "POST" && (typeof key !== "string" || !/^[A-Za-z0-9_-]{16,256}$/.test(key))) {
+        return json(res, 400, { error: "invalid_album_key" });
+      }
+      const error = await setAlbumKey(record, key ?? null);
+      if (error) return json(res, error === "album_key_rejected" ? 403 : 502, { error });
+      return json(res, 200, { manual: key !== undefined });
     }
     if (path.startsWith("_vos/ops/")) {
       if (req.method !== "GET" && req.method !== "POST") {
@@ -367,6 +398,20 @@ const capabilities = createServer(async (req, res) => {
     const token = runtime && upstreamToken(runtime);
     if (!token) return json(res, 401, { error: "vos_session_required" });
     const url = new URL(req.url, "http://localhost");
+    if (url.pathname.startsWith("/ops-agent/")) {
+      const taskId = req.headers["x-zcode-session"];
+      if (typeof taskId !== "string" || !/^[a-zA-Z0-9_-]{1,128}$/.test(taskId)) {
+        return json(res, 400, { error: "invalid-session-id" });
+      }
+      const subject = runtime.record.subject;
+      const sid = ops.conversationOwner(subject, taskId);
+      const session = sessions.get(sid);
+      if (!session || session.expires <= Date.now() || session.record.subject !== subject) {
+        return json(res, 403, { error: "conversation-grant-required" });
+      }
+      url.pathname = OPS_PATH + url.pathname.slice("/ops-agent".length);
+      return await ops(req, res, url, { sessionId: taskId, session: { sid, subject, token: session.token } });
+    }
     let destination;
     let upstreamBearer = token;
     let streamableMcp = false;

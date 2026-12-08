@@ -8,6 +8,13 @@ if (process.argv[2] === "fixture") {
     const token = req.headers.authorization?.replace(/^Bearer /, "");
     const identity = /^[ab]$/.test(token ?? "") ? token : null;
     res.setHeader("content-type", "application/json");
+    if (req.url === "/users/me") {
+      if (req.headers["x-api-key"] === "test-album-only-for-a") {
+        return res.end(JSON.stringify({ id: "synthetic-album-account" }));
+      }
+      res.statusCode = 401;
+      return res.end("{}");
+    }
     if (!identity) {
       res.statusCode = 401;
       return res.end(JSON.stringify({ code: 10001 }));
@@ -51,6 +58,12 @@ if (process.argv[2] === "fixture") {
     body: body ? JSON.stringify(body) : undefined,
   });
 
+  const album = (cookie, method = "GET", body) => fetch(url + "_vos/album-connection", {
+    method,
+    headers: { cookie, origin, "x-zcode-vos": "1", ...(body ? { "content-type": "application/json" } : {}) },
+    body: body ? JSON.stringify(body) : undefined,
+  });
+  const conversation = "conversation?sessionId=test-task";
   assert.deepEqual(await (await get("_vos/health")).json(), { status: "ok" });
   assert.equal((await get("api/server-info")).status, 401);
   assert.equal((await login("x")).status, 401);
@@ -72,6 +85,15 @@ if (process.argv[2] === "fixture") {
   assert.equal(expiresIn, 900);
   assert.equal((await ops("host-mode", a, undefined, grant)).status, 404);
 
+  assert.equal((await ops(conversation, a, { enabled: true }, undefined, "https://example.invalid")).status, 403);
+  assert.deepEqual(await (await ops(conversation, a, { enabled: true })).json(), { enabled: true });
+  assert.deepEqual(await (await ops("proposal?sessionId=test-task", a)).json(), { proposal: null });
+  assert.equal((await ops("proposal?sessionId=another-task", a)).status, 403);
+  assert.deepEqual(await (await album(a)).json(), { manual: false });
+  assert.equal((await album(a, "POST", { apiKey: { trim: "not a method" } })).status, 400);
+  assert.equal((await album(a, "POST", { apiKey: "invalid-key-abcdef" })).status, 403);
+  assert.deepEqual(await (await album(a, "POST", { apiKey: "test-album-only-for-a" })).json(), { manual: true });
+
   const second = await login("b", a);
   const b = cookie(second);
   assert.ok(b && b !== a);
@@ -83,6 +105,14 @@ if (process.argv[2] === "fixture") {
   assert.equal((await ops("inventory", a, undefined, grant)).status, 401);
   assert.equal((await ops("authorize", b, {})).status, 403);
   assert.equal((await ops("inventory", b, undefined, grant)).status, 403);
+  assert.equal((await ops(conversation, b, { enabled: true })).status, 403);
+  assert.equal((await album(a)).status, 401);
+  assert.deepEqual(await (await album(b)).json(), { manual: false });
+  const aAgain = cookie(await login("a"));
+  assert.deepEqual(await (await ops(conversation, aAgain)).json(), { enabled: false });
+  assert.deepEqual(await (await album(aAgain)).json(), { manual: true });
+  assert.deepEqual(await (await album(aAgain, "DELETE")).json(), { manual: false });
+
   for (const [forwarded, scheme] of [["ws", "http"], ["wss", "https"]]) {
     await new Promise((resolve, reject) => {
       const upgrade = request(url + "ws", {

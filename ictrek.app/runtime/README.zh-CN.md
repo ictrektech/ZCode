@@ -71,3 +71,59 @@ VOS 账户的权限。第三方供应商仍通过 ZCode 的既有接口配置。
 | POST /execute | 必填字符串 `confirmation` 和 `targetId`。核对具体对象后提交预览中的确认码和完整 ID。返回 `action`、`id` 和 `taskId`（重启任务 ID，清理时为 null）。受理重启后可重新查看应用状态。确认码单次使用，失败后应重新查看状态及预览。 |
 
 节点和部署诊断使用 `GET /nodes`、`/nodes/apps`、`/nodes/diagnose`、`/backends`、`/backend-diagnose`、`/backend-logs`、`/deployments` 与 `/issues`。通过 `/preview` 向节点、后端或部署提交操作时，使用清单对应 ID。支持的操作还包括 `node-rescan`、`node-drain`、`node-undrain`、`node-revoke`、`backend-start`、`backend-stop`、`deployment-start`、`deployment-stop`。每次请求都会校验 VOS 管理员身份，执行前会再次校验目标。HTTP 401 表示需登录，403 表示权限不足或授权失效，409 表示目标或确认已过期。
+
+### 连接 AI 相册
+
+打开「模型连接 → 连接 AI 相册」。如果自动授权不可用，或只有上传权限，
+可在 AI 相册的账户设置中创建 API Key，然后在 zcode 中点「验证并保存」。
+账户验证、相册列表和搜索需要 `user.read`、`album.read`、`asset.read`。
+需要下载原图时才增加 `asset.download`。在同一面板移除已保存的 Key
+即可恢复自动授权。要在 AI 相册中撤销该 Key，请同时在 AI 相册中删除它。
+
+访问 `/app/com.ictrek.zcode/_vos/album-connection` 时须带当前 VOS
+会话 Cookie 和 `X-ZCode-VOS: 1`。GET 返回当前账户的
+`{"manual":false}` 或 `{"manual":true}`。POST 要求同源
+`Origin`、`Content-Type: application/json` 和
+`{"apiKey":"<你的相册 API Key>"}`。去掉首尾空白后的 Key 只允许 16–256
+个字母、数字、下划线或连字符。zcode 调用 `GET /users/me` 验证，
+成功返回 `{"manual":true}`。DELETE 要求同源 `Origin`，无需正文，
+未保存过 Key 也返回 `{"manual":false}`。响应不会回传 Key。
+错误正文为 `{"error":"<code>"}`。400 `invalid_album_key` 表示字段
+或正文无效，401 `vos_session_required` 表示缺少有效会话，403
+`invalid_origin_or_content_type` 表示缺少必需的请求头或来源不符，
+403 `album_key_rejected` 表示相册拒绝验证，405 `method_not_allowed`
+表示方法不支持，502 `album_unavailable` 表示相册服务暂不可用。
+技能使用自动授权时，503 `album_exchange_unavailable` 表示相册尚未
+提供交换接口，401 `album_identity_unavailable` 表示无法获得授权，
+409 `album_account_conflict` 表示相册账户关联冲突。
+
+### 在会话中诊断或提议修复
+
+VOS 系统管理员先打开一个现有会话，选择「模型连接 → VOS 运维 →
+授权当前会话诊断」，然后请 Agent 诊断应用或计算节点。要查看修复提议，
+在同一会话重新打开面板，核对操作和目标后点「确认执行」或「拒绝」。
+授权与当前浏览器登录绑定，有效期 15 分钟，也可在面板内主动结束。
+
+浏览器接口位于 `/app/com.ictrek.zcode/_vos/ops/`，要求 VOS
+会话 Cookie 和 `X-VH-Ops: 1`。会话接口都要求 `sessionId`，即
+当前 zcode 任务 ID，长度 1–128，只允许字母、数字、下划线或连字符。
+POST 还须带同源 `Origin` 和 `Content-Type: application/json`。
+`GET conversation` 返回 `{"enabled":true}` 或
+`{"enabled":false}`，`POST conversation` 接收必填布尔字段
+`enabled` 并返回新状态。`GET proposal` 返回 `{"proposal":null}`
+或提议信息，包含 `action`、`confirmation`，以及单目标的
+`targetId` 和记录或多目标的 `targetIds` 和记录。
+`POST confirm-proposal` 接收 `confirmation` 和布尔型 `approved`，
+同意时还要提交匹配的目标 ID 或同顺序 ID 列表。提议两分钟后过期，
+确认只能使用一次。拒绝返回 `{"cancelled":true}`，受理返回操作和 ID，
+服务提供任务 ID 或状态时一并返回。Agent 读取诊断并提交支持的修复提议，
+由浏览器确认执行。
+
+401 `sign-in-required` 时从 VOS 重新打开应用。403 `forbidden`
+时检查管理员权限、会话和授权。409 `another-browser-authorized`
+时返回发起授权的浏览器。409 `confirmation-unavailable` 或
+`target-changed` 时刷新诊断并发起新提议。400 `invalid-body`、
+`invalid-target` 或 `confirmation-mismatch` 表示参数或选择的目标无效。
+429 `too-many-grants` 表示达到授权或提议数量上限。502
+`upstream-unavailable` 表示依赖服务失败。VOS 或 V-Scheduler 在
+复核执行条件后也可能拒绝修复。

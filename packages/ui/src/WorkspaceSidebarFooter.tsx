@@ -52,7 +52,7 @@ import { normalizeInterfaceMode } from "@/lib/interfaceMode.js";
 import type { Theme } from "@/useTheme.js";
 import { BotsDialog } from "@/BotsDialog.js";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog.js";
-import { VosOpsSection } from "@/vos-operations/index.js";
+import { VosAlbumConnectionDialog, VosConversationOps, VosOpsSection } from "@/vos-operations/index.js";
 import { MarkdownPreviewContent } from "@/previewPaneMarkdownContent.js";
 import { setPendingSettingsSectionIntent } from "@/lib/settingsNavigation.js";
 import { useTabStore } from "@/store/TabStoreProvider.js";
@@ -180,6 +180,7 @@ export const WorkspaceSidebarFooter = memo(function WorkspaceSidebarFooterCompon
   const [botsOpen, setBotsOpen] = useState(false);
   const [guideOpen, setGuideOpen] = useState(false);
   const [opsOpen, setOpsOpen] = useState(false);
+  const [albumOpen, setAlbumOpen] = useState(false);
   const openSettingsTab = useTabStore((state) => state.openSettingsTab);
   const vos = systemLocaleSource === "vos";
   const openModelSettings = () => {
@@ -292,6 +293,7 @@ export const WorkspaceSidebarFooter = memo(function WorkspaceSidebarFooterCompon
         <BotsDialog open={botsOpen} onOpenChange={setBotsOpen} allowedProviders={VOS_BOT_PROVIDERS} />
       ) : null}
       {vos && guideOpen ? <VosGuideDialog onClose={() => setGuideOpen(false)} /> : null}
+      {vos && albumOpen ? <VosAlbumConnectionDialog onClose={() => setAlbumOpen(false)} /> : null}
       {vos && opsOpen ? (
         <Dialog open onOpenChange={setOpsOpen}>
           <DialogContent className="flex h-[min(85vh,54rem)] max-w-[min(94vw,65rem)] flex-col overflow-hidden">
@@ -300,6 +302,7 @@ export const WorkspaceSidebarFooter = memo(function WorkspaceSidebarFooterCompon
               {locale === "zh-CN" ? "诊断 VOS 应用和计算节点" : "Diagnose VOS applications and compute nodes"}
             </DialogDescription>
             <div className="min-h-0 flex-1 overflow-auto">
+              {activeTaskId ? <VosConversationOps key={activeTaskId} taskId={activeTaskId} /> : null}
               <VosOpsSection />
             </div>
           </DialogContent>
@@ -407,6 +410,9 @@ export const WorkspaceSidebarFooter = memo(function WorkspaceSidebarFooterCompon
                 </DropdownMenuItem>
                 <DropdownMenuItem onSelect={openModelSettings}>
                   {locale === "zh-CN" ? "添加第三方模型供应商" : "Add a third-party provider"}
+                </DropdownMenuItem>
+                <DropdownMenuItem onSelect={() => setAlbumOpen(true)}>
+                  {locale === "zh-CN" ? "连接 AI 相册" : "Connect AI Album"}
                 </DropdownMenuItem>
                 <DropdownMenuItem onSelect={() => setOpsOpen(true)}>
                   {locale === "zh-CN" ? "VOS 运维" : "VOS operations"}

@@ -80,3 +80,67 @@ The browser API is relative to `/app/com.ictrek.zcode/_vos/ops`. Requests requir
 | POST /execute | Required strings `confirmation` and `targetId`. After checking the preview, send its confirmation and the complete target ID. Returns `action`, `id` and `taskId` (the VOS restart task ID, or null for cleanup). Check application status for restart progress. Confirmation is single-use. Check status and preview again after a failed attempt. |
 
 Node and deployment diagnostics use `GET /nodes`, `/nodes/apps`, `/nodes/diagnose`, `/backends`, `/backend-diagnose`, `/backend-logs`, `/deployments`, and `/issues`. In `/preview`, node, backend and deployment operations use their corresponding inventory IDs. Actions also include `node-rescan`, `node-drain`, `node-undrain`, `node-revoke`, `backend-start`, `backend-stop`, `deployment-start`, and `deployment-stop`. The browser verifies the VOS administrator role on each call and checks the target again on execution. HTTP 401 indicates sign-in is required, 403 indicates the role or grant does not permit the request, and 409 indicates a stale target or confirmation.
+
+### Connect AI Album
+
+Open **Model connections → Connect AI Album**. If automatic authorization is
+unavailable or has upload-only access, create a key in your AI Album account
+settings and choose **Verify and save** in zcode. Use `user.read`, `album.read`
+and `asset.read` for account verification, albums and search. Add
+`asset.download` only if the task needs original files. Remove the saved key
+from the same dialog to resume automatic authorization. This removes the zcode
+copy. Revoke the key in AI Album to invalidate it there.
+
+At `/app/com.ictrek.zcode/_vos/album-connection`, send the active VOS session
+cookie and `X-ZCode-VOS: 1`. GET reports `{"manual":false}` or
+`{"manual":true}` for your account. POST requires the same-origin `Origin`,
+`Content-Type: application/json` and `{"apiKey":"<your-album-api-key>"}`. The
+trimmed key must be 16–256 letters, digits, underscores or hyphens. zcode
+verifies it using `GET /users/me` and returns `{"manual":true}`. DELETE takes
+no body, requires the same-origin `Origin`, and returns `{"manual":false}`
+even if no key was stored. Responses never contain the key. Errors are JSON
+`{"error":"<code>"}`. This connection reports 400 `invalid_album_key` for an
+invalid field or body, 401 `vos_session_required` for an expired or absent
+session, 403 `invalid_origin_or_content_type` for missing browser headers or
+403 `album_key_rejected` if AI Album denies verification, 405
+`method_not_allowed` for other methods and 502 `album_unavailable` if the
+album service cannot validate the key. If the automatic exchange cannot reach
+the route on an older installation, the skill returns 503
+`album_exchange_unavailable`. 401 `album_identity_unavailable` indicates no
+usable authorization and 409 `album_account_conflict` indicates an account
+link conflict in AI Album.
+
+### Diagnose or propose a repair in a conversation
+
+Open an existing conversation. A VOS system administrator chooses
+**Model connections → VOS operations → Authorize this conversation**. Ask the
+agent to diagnose an application or machine. To review a repair, reopen the
+same panel, check its operation and target, then choose **Confirm repair** or
+**Reject**. Conversation access lasts 15 minutes, is tied to the current
+browser sign-in and can be ended from this panel.
+
+The browser uses `/app/com.ictrek.zcode/_vos/ops/`, its VOS session cookie,
+and `X-VH-Ops: 1`. All conversation actions require `sessionId` (the current
+zcode task ID, 1–128 letters, digits, underscores or hyphens). For POST, also
+send a same-origin `Origin` and `Content-Type: application/json`.
+`GET conversation` returns `{"enabled":true}` or `{"enabled":false}`.
+`POST conversation` takes the required boolean `enabled` and returns its
+new value. `GET proposal` returns `{"proposal":null}` or an object with
+`action`, `confirmation`, and either `targetId` plus its target record or
+`targetIds` plus the corresponding target records. Confirm with
+`POST confirm-proposal`, sending `confirmation`, `approved` (boolean) and
+the matching target ID or ordered target IDs when approving. Repairs expire
+after two minutes and each confirmation is single-use. A rejected proposal
+returns `{"cancelled":true}`. An accepted repair returns the action and ID,
+with a task ID or state if provided by the service. The agent can read
+diagnostics and propose supported repairs. Only the browser can confirm one.
+
+On 401 `sign-in-required`, reopen zcode from VOS. On 403 `forbidden`, check
+the VOS administrator role, task and grant. On 409 `another-browser-authorized`
+return to the originating browser. On 409 `confirmation-unavailable` or
+`target-changed`, refresh diagnostics and request a fresh proposal.
+400 `invalid-body`, `invalid-target` or `confirmation-mismatch` indicates
+an invalid payload or changed target selection. 429 `too-many-grants` means
+the grant or proposal limit has been reached. 502 `upstream-unavailable`
+indicates a service failure. VOS or V-Scheduler can also reject the requested
+repair after rechecking eligibility.

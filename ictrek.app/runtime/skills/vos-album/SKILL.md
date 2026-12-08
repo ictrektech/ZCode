@@ -3,12 +3,15 @@ name: vos-album
 description: Browse, search and download photos in the active VOS user's AI Album.
 ---
 
-The account gateway exchanges the active VOS identity for an AI Album key. The
-user does not need to retrieve a credential or use the host terminal.
+The gateway uses the active VOS identity to obtain a key when AI Album allows
+zcode to exchange it. If automatic access is unavailable or lacks permissions,
+use **Model connections → Connect AI Album** to save an AI Album key for this
+account. Guide the user to enter it in the dialog and keep credentials out of the conversation.
 
 ```sh
 node /usr/local/lib/zcode/vos-skills/vos-app-client.mjs GET /album/albums
-node /usr/local/lib/zcode/vos-skills/vos-app-client.mjs POST /album/search/smart json '{"query":"photos of the sea"}'
+printf '%s\n' '{"query":"photos of the sea"}' > photo-search.json
+node /usr/local/lib/zcode/vos-skills/vos-app-client.mjs POST /album/search/smart json photo-search.json
 ```
 
 Use a result identifier from the search for `GET /album/assets/<id>`. To save

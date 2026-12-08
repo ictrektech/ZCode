@@ -21,6 +21,8 @@ You can also add third-party providers in Settings. The account menu includes
 **VOS Guide and API** and **Manage Bots**. Projects and settings use the
 application storage selected at installation.
 
+In **Model connections → VOS operations**, VOS system administrators can authorize diagnostics for the current conversation and confirm the agent’s repair proposals. If automatic AI Album authorization is unavailable, use **Model connections → Connect AI Album** to save a key for the current account.
+
 See the [VOS release instructions](ictrek.app/README.md) for building and releasing.
 
 ## Updates
