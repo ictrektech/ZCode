@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
-import { createServer } from "node:http";
+import { randomBytes } from "node:crypto";
+import { createServer, request } from "node:http";
 
 // The fixture binds only to the test network. Its data is synthetic.
 if (process.argv[2] === "fixture") {
@@ -61,6 +62,33 @@ if (process.argv[2] === "fixture") {
   const secondInfo = await get("api/server-info", b);
   assert.equal(secondInfo.status, 200);
   assert.notEqual((await secondInfo.json()).workspaces[0].path, aWorkspace);
+  for (const [forwarded, scheme] of [["ws", "http"], ["wss", "https"]]) {
+    await new Promise((resolve, reject) => {
+      const upgrade = request(url + "ws", {
+        headers: {
+          cookie: b,
+          origin: `${scheme}://${new URL(origin).host}`,
+          "x-forwarded-proto": forwarded,
+          connection: "Upgrade",
+          upgrade: "websocket",
+          "sec-websocket-key": randomBytes(16).toString("base64"),
+          "sec-websocket-version": "13",
+        },
+        signal: AbortSignal.timeout(5_000),
+      });
+      upgrade.once("upgrade", (response, socket) => {
+        socket.destroy();
+        if (response.statusCode === 101) resolve();
+        else reject(new Error(`Unexpected upgrade status ${response.statusCode}`));
+      });
+      upgrade.once("response", response => {
+        response.resume();
+        reject(new Error(`WebSocket upgrade failed with HTTP ${response.statusCode}`));
+      });
+      upgrade.once("error", reject);
+      upgrade.end();
+    });
+  }
   assert.equal((await get("api/rpc-host-capability", b)).status, 404);
   console.log("ZCode VOS gateway smoke passed");
 }
