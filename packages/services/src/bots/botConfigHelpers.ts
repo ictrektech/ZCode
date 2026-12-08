@@ -56,6 +56,7 @@ export function findAuthorizedBot(config: BotsConfigFile, actor: BotActor): BotC
       (bot) =>
         bot.enabled &&
         bot.provider === actor.provider &&
+        (!["discord", "slack", "dingding", "qq", "wecom", "whatsapp"].includes(actor.provider) || bot.id === actor.botId) &&
         bot.providerUserId === actor.providerUserId,
     ) ?? null
   );

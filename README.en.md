@@ -23,6 +23,8 @@ application storage selected at installation.
 
 In **Model connections → VOS operations**, VOS system administrators can authorize diagnostics for the current conversation and confirm the agent’s repair proposals. If automatic AI Album authorization is unavailable, use **Model connections → Connect AI Album** to save a key for the current account.
 
+Open **Model connections → Gitea and GARM** for Actions and runner status. Use `vos-gitea` MCP or the bundled VOS skills from a conversation. The reimbursement skill uses V-Lens and exports XLSX. Configure IM channels in **Manage Bots**.
+
 See the [VOS release instructions](ictrek.app/README.md) for building and releasing.
 
 ## Updates

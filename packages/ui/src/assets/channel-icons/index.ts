@@ -4,3 +4,6 @@ export { default as FeishuChannelIcon } from "./icon-feishu@2x.png";
 export { default as TelegramChannelIcon } from "./icon-telegram@2x.png";
 export { default as WeComChannelIcon } from "./icon-wecom@2x.png";
 export { default as WeixinChannelIcon } from "./icon-weixin@2x.png";
+export { default as QqChannelIcon } from "./icon-qq@2x.png";
+export { default as SlackChannelIcon } from "./icon-slack@2x.png";
+export { default as WhatsappChannelIcon } from "./icon-whatsapp@2x.png";

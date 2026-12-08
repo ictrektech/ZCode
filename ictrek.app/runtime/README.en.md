@@ -33,8 +33,8 @@ For MCP tools, open **Settings → MCP Servers**, then choose **User** in the sc
 menu to find **vos-mcphub**. The entry connects
 to the MCPHub installed on this VOS and uses the tools your account can access.
 
-Choose **Manage Bots** to pair Feishu, Lark, Telegram or Weixin and select the
-workspaces a bot may use. For bots using V-Scheduler, reopen zcode from VOS if
+Choose **Manage Bots** to pair a channel and select the workspaces a bot
+may use. For bots using V-Scheduler, reopen zcode from VOS if
 the account session expires or the app restarts.
 
 ## API
@@ -144,3 +144,88 @@ an invalid payload or changed target selection. 429 `too-many-grants` means
 the grant or proposal limit has been reached. 502 `upstream-unavailable`
 indicates a service failure. VOS or V-Scheduler can also reject the requested
 repair after rechecking eligibility.
+
+### Gitea Actions and GARM
+
+Open **Model connections → Gitea and GARM**. Choose a Gitea repository to see
+its latest 20 Actions runs. The repository picker shows 50 entries per page.
+Switch GARM between **Runner pools**, **Instances**, and **Jobs**. Compare
+queued jobs with runner status and the labels configured in Gitea and GARM.
+GARM diagnostics require a VOS system administrator. For repository work,
+enable **vos-gitea** in **Settings → MCP Servers** under **User**. In an open
+conversation, ask zcode to read a repository or diagnose an Actions run.
+An explicitly requested workflow dispatch or retry uses the current Gitea
+account and the permissions of that repository. Use the GARM app to manage
+runner pool settings.
+
+The panel uses GET requests under `/app/com.ictrek.zcode/_vos/ci/`. Send the
+current zcode VOS cookie and `X-ZCode-VOS: 1` from the same origin. The
+prefix `gitea/api/v1/` accepts `user`, `user/repos` and
+`repos/<owner>/<repo>` followed by no suffix or one of
+`/actions/workflows`, `/actions/workflows/<workflow>`, `/actions/runs`,
+`/actions/runs/<run-id>`, `/actions/runs/<run-id>/jobs`, and
+`/actions/runners`. IDs are decimal for runs. Repo, owner and workflow
+names are 1–128 letters, digits, hyphens, underscores and dots and cannot
+start with a dot. The VOS gateway supplies Gitea authorization. Lists and
+queries use the corresponding Gitea API schema. For example,
+`gitea/api/v1/user/repos?page=1&limit=50` returns the repositories visible
+to this account and `.../actions/runs?limit=20` returns `workflow_runs`.
+The Gitea MCP endpoint supports Streamable HTTP and inherits permissions
+for repository, file, branch, pull request and issue tools from Gitea.
+
+The prefix `garm/api/v1/` accepts `controller`, `pools`,
+`pools/<id>`, `pools/<id>/instances`, `instances`, `instances/<name>`,
+`jobs`, and `repositories`. It exchanges the current VOS access token
+for an app-scoped JWT, and only returns diagnostic fields. Lists return
+`items` and `truncated`; at most the first 100 results are returned. Pool
+fields cover ID, names, provider, enabled state, image, architecture,
+minimum idle and maximum runners, and tags. Instances include name, pool,
+provider and runner states, architecture and timestamps. Jobs include
+run ID, job name, status, conclusion, repository and runner. Controller and
+repository endpoints return non-credential configuration and identity
+fields. Unknown input routes or a prohibited method return 404 or 405.
+401 `vos_session_required` means the zcode session expired, 403
+`invalid_origin_or_content_type` means the browser scope check failed,
+and 502 `ci_unavailable` means the service cannot be reached. Upstream
+role failures and missing resources keep their HTTP status with
+`garm_identity_unavailable`, `garm_diagnostics_failed`, or
+`gitea_diagnostics_failed`.
+
+### Reimbursement and V-Lens
+
+Ask zcode to prepare a reimbursement spreadsheet from receipts stored in
+the active project. The bundled reimbursement skill creates a record under
+the project’s `reimbursements/` folder, records source documents, and
+validates fields before exporting the XLSX. The default uses the current
+conversation model to extract fields. If you request local OCR, the skill
+uses V-Lens 0.1.19 or later through the current VOS account. V-Lens OCR
+accepts a multipart `file` and an optional `model` (default `auto`).
+zcode accepts files up to 10 MiB and requires a request length of at most
+12 MiB including the multipart envelope. The V-Lens endpoint returns
+extracted fields without creating an invoice in V-Lens. Review recognized
+values before exporting. You can open the result in V-Office if it is
+installed and your account has access.
+
+### Additional bot channels
+
+In **Manage Bots**, choose a channel, save its credentials or scan its
+device QR code, and follow the message binding prompt. The nine platforms
+are WeChat, Feishu/Lark, Telegram, Discord, Slack, DingTalk, QQ, WeCom, and
+WhatsApp. Feishu and Lark appear as separate choices because they use
+different service regions.
+
+| Channel | Setup |
+| --- | --- |
+| Discord | Paste the bot token, enable Message Content Intent and invite the bot to the desired server. |
+| Slack | Turn on Socket Mode, subscribe to `message.im` and `app_mention`, and grant the bot `chat:write`. Paste the `xoxb-` bot token and `xapp-` app token separated by a space. |
+| DingTalk | Enable bot Stream Mode. Paste the Client ID and Client Secret separated by a space. |
+| QQ | Enable WebSocket events. Paste the App ID and App Secret separated by a space. |
+| WeCom | Enable the smart bot's long-connection mode. Paste the Bot ID and Secret separated by a space. |
+| WhatsApp | Scan the QR code from **Linked Devices** and pair in a private chat. To revoke the device on WhatsApp, remove it from **Linked Devices**. |
+
+The channels use outgoing connections. Bot secrets and WhatsApp device state
+belong to the VOS account that created them. The new transports handle text;
+media, cards and delivery conventions vary by channel. Bot settings expose
+connection status and, when applicable, the current device-link QR code. Bot
+configuration and binding use existing authenticated host RPCs; the new
+transports expose no inbound public webhook.

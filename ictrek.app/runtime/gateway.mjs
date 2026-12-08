@@ -10,6 +10,7 @@ import { upsertUser } from "./users.mjs";
 import { verifyVosToken } from "./vos-auth.mjs";
 import { schedulerModels } from "./scheduler-models.mjs";
 import { readAlbumKey, setAlbumKey, vosAppTarget } from "./vos-apps.mjs";
+import { ciRoute, queryGarm } from "./vos-ci.mjs";
 import { createVosOps, OPS_PATH } from "./vos-ops.mjs";
 
 const base = "/app/com.ictrek.zcode/";
@@ -240,6 +241,32 @@ const web = createServer(async (req, res) => {
       });
       return res.end();
     }
+    if (path.startsWith("_vos/ci/")) {
+      const session = sessionFor(req);
+      if (!session) return json(res, 401, { error: "vos_session_required" });
+      if (req.method !== "GET") return json(res, 405, { error: "method_not_allowed" });
+      if (req.headers["x-zcode-vos"] !== "1" ||
+          (req.headers["sec-fetch-site"] && req.headers["sec-fetch-site"] !== "same-origin")) {
+        return json(res, 403, { error: "invalid_origin_or_content_type" });
+      }
+      const target = ciRoute(new URL("/" + path.slice("_vos/ci/".length) + url.search, "http://localhost"), "GET");
+      if (!target || target.streamableMcp || target.path.endsWith("/logs")) return json(res, 404, { error: "not_found" });
+      try {
+        if (target.app === "garm") {
+          const { status, body } = await queryGarm(target, session.token);
+          return json(res, status, body);
+        }
+        const reply = await fetch(target.destination, {
+          headers: { authorization: "Bearer " + session.token, accept: "application/json" },
+          redirect: "error", signal: AbortSignal.timeout(12_000),
+        });
+        return reply.ok
+          ? json(res, 200, await reply.json())
+          : json(res, reply.status, { error: "gitea_diagnostics_failed" });
+      } catch {
+        return json(res, 502, { error: "ci_unavailable" });
+      }
+    }
     if (path === "_vos/album-connection") {
       const session = sessionFor(req);
       if (!session) return json(res, 401, { error: "vos_session_required" });
@@ -360,6 +387,7 @@ web.on("upgrade", async (req, socket, head) => {
 });
 
 const inferencePaths = new Set(["/v1/chat/completions", "/v1/responses", "/v1/messages"]);
+const hybragWritePaths = /^\/api\/v1\/(?:knowledge-search|sessions|knowledge-chat\/[a-zA-Z0-9_-]+)$/;
 const hybragReadPaths = /^\/api\/v1\/(?:knowledge-bases(?:\/[a-zA-Z0-9_-]+(?:\/knowledge(?:\/folders)?)?)?|knowledge\/[a-zA-Z0-9_-]+(?:\/preview)?|chunks\/[a-zA-Z0-9_-]+|models)$/;
 
 async function getHybragToken(runtime, vosToken) {
@@ -428,10 +456,19 @@ const capabilities = createServer(async (req, res) => {
     } else if (url.pathname === "/mcphub/mcp" && ["POST", "GET", "DELETE"].includes(req.method)) {
       destination = `${mcphub}/mcp`;
       streamableMcp = true;
+    } else if (url.pathname.startsWith("/garm/") || url.pathname.startsWith("/gitea/")) {
+      const target = ciRoute(url, req.method);
+      if (!target) return json(res, 404, { error: "capability_not_found" });
+      if (target.app === "garm") {
+        const { status, body } = await queryGarm(target, token);
+        return json(res, status, body);
+      }
+      destination = target.destination;
+      streamableMcp = target.streamableMcp === true;
     } else if (url.pathname.startsWith("/hybrag/")) {
       const path = url.pathname.slice("/hybrag".length);
       if (!((req.method === "GET" && hybragReadPaths.test(path)) ||
-        (req.method === "POST" && path === "/api/v1/knowledge-search"))) {
+        (req.method === "POST" && hybragWritePaths.test(path)))) {
         return json(res, 404, { error: "capability_not_found" });
       }
       upstreamBearer = await getHybragToken(runtime, token);
@@ -440,6 +477,11 @@ const capabilities = createServer(async (req, res) => {
     } else {
       const app = await vosAppTarget(url, req.method, runtime, token);
       if (!app) return json(res, 404, { error: "capability_not_found" });
+      if (url.pathname === "/v-lens/api/invoices/extract") {
+        const length = Number(req.headers["content-length"]);
+        if (!Number.isSafeInteger(length) || length < 1) return json(res, 411, { error: "content_length_required" });
+        if (length > 12 * 1024 * 1024) return json(res, 413, { error: "invoice_too_large" });
+      }
       if (app.error) return json(res, app.status, { error: app.error });
       destination = app.destination;
       streamableMcp = app.streamableMcp === true;

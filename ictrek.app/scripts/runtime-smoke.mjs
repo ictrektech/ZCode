@@ -4,7 +4,7 @@ import { createServer, request } from "node:http";
 
 // The fixture binds only to the test network. Its data is synthetic.
 if (process.argv[2] === "fixture") {
-  createServer((req, res) => {
+  createServer(async (req, res) => {
     const token = req.headers.authorization?.replace(/^Bearer /, "");
     const identity = /^[ab]$/.test(token ?? "") ? token : null;
     res.setHeader("content-type", "application/json");
@@ -14,6 +14,22 @@ if (process.argv[2] === "fixture") {
       }
       res.statusCode = 401;
       return res.end("{}");
+    }
+    if (req.url === "/api/v1/auth/vos") {
+      const chunks = [];
+      for await (const chunk of req) chunks.push(chunk);
+      const { access_token } = JSON.parse(Buffer.concat(chunks));
+      return res.end(JSON.stringify({ token: "garm-" + access_token }));
+    }
+    if (req.url === "/api/v1/pools" && token?.startsWith("garm-")) {
+      if (token !== "garm-a") {
+        res.statusCode = 403;
+        return res.end("{}");
+      }
+      return res.end(JSON.stringify([{ id: "p", enabled: true, provider_name: "synthetic", extra_specs: { authorization: "synthetic-not-public" } }]));
+    }
+    if (req.url === "/api/v1/user/repos") {
+      return res.end(JSON.stringify([{ full_name: identity + "/synthetic" }]));
     }
     if (!identity) {
       res.statusCode = 401;
@@ -63,6 +79,9 @@ if (process.argv[2] === "fixture") {
     headers: { cookie, origin, "x-zcode-vos": "1", ...(body ? { "content-type": "application/json" } : {}) },
     body: body ? JSON.stringify(body) : undefined,
   });
+  const ci = (path, cookie, method = "GET") => fetch(url + "_vos/ci/" + path, {
+    method, headers: { cookie, "x-zcode-vos": "1" },
+  });
   const conversation = "conversation?sessionId=test-task";
   assert.deepEqual(await (await get("_vos/health")).json(), { status: "ok" });
   assert.equal((await get("api/server-info")).status, 401);
@@ -89,6 +108,12 @@ if (process.argv[2] === "fixture") {
   assert.deepEqual(await (await ops(conversation, a, { enabled: true })).json(), { enabled: true });
   assert.deepEqual(await (await ops("proposal?sessionId=test-task", a)).json(), { proposal: null });
   assert.equal((await ops("proposal?sessionId=another-task", a)).status, 403);
+  assert.deepEqual(await (await ci("gitea/api/v1/user/repos", a)).json(), [{ full_name: "a/synthetic" }]);
+  assert.deepEqual(await (await ci("garm/api/v1/pools", a)).json(), {
+    items: [{ id: "p", enabled: true, provider_name: "synthetic" }], truncated: false,
+  });
+  assert.equal((await ci("garm/api/v1/metrics-token", a)).status, 404);
+  assert.equal((await ci("gitea/api/v1/user/repos", a, "POST")).status, 405);
   assert.deepEqual(await (await album(a)).json(), { manual: false });
   assert.equal((await album(a, "POST", { apiKey: { trim: "not a method" } })).status, 400);
   assert.equal((await album(a, "POST", { apiKey: "invalid-key-abcdef" })).status, 403);
@@ -108,6 +133,8 @@ if (process.argv[2] === "fixture") {
   assert.equal((await ops(conversation, b, { enabled: true })).status, 403);
   assert.equal((await album(a)).status, 401);
   assert.deepEqual(await (await album(b)).json(), { manual: false });
+  assert.deepEqual(await (await ci("gitea/api/v1/user/repos", b)).json(), [{ full_name: "b/synthetic" }]);
+  assert.equal((await ci("garm/api/v1/pools", b)).status, 403);
   const aAgain = cookie(await login("a"));
   assert.deepEqual(await (await ops(conversation, aAgain)).json(), { enabled: false });
   assert.deepEqual(await (await album(aAgain)).json(), { manual: true });

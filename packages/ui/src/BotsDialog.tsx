@@ -133,6 +133,9 @@ export function BotsDialog({
   const handledEntryProviderRef = useRef<BotProvider | null>(null);
 
   const selectedBot = config.bots.find((bot) => bot.id === selectedBotId) ?? null;
+  const selectedRuntime = selectedBot
+    ? status?.botRuntime.find((item) => item.botId === selectedBot.id)
+    : undefined;
   const selectedBotState = botStates.find((state) => state.botId === selectedBotId) ?? null;
   const selectedBotName =
     selectedBot && botNameDraft?.botId === selectedBot.id
@@ -749,11 +752,11 @@ export function BotsDialog({
     await createBindCodeForBot(selectedBot);
   };
 
-  const handleSaveSecret = async () => {
+  const handleSaveSecret = async (value = credentialValue) => {
     if (!selectedBot || secretSaving) return;
     setSecretSaving(true);
     try {
-      await saveBot(selectedBot, { credentialValue });
+      await saveBot(selectedBot, { credentialValue: value });
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
       logger.error("[BotsDialog] 保存 Bot secret 失败", message);
@@ -884,7 +887,8 @@ export function BotsDialog({
       return;
     }
 
-    if (selectedBot.provider === "telegram") {
+    if (["telegram", "discord", "slack", "dingding", "qq", "wecom", "whatsapp"].includes(selectedBot.provider)) {
+      if (selectedBot.provider !== "telegram" && selectedRuntime?.status !== "connected") return;
       if (!selectedBot.credentialRef || selectedBot.providerUserId) {
         return;
       }
@@ -936,6 +940,7 @@ export function BotsDialog({
     selectedBot,
     weixinRegistration,
     weixinRegistrationLoading,
+    selectedRuntime?.status,
   ]);
 
   const handleOpenTelegramBotFather = () => {
@@ -1060,9 +1065,6 @@ export function BotsDialog({
     }
   };
 
-  const selectedRuntime = selectedBot
-    ? status?.botRuntime.find((item) => item.botId === selectedBot.id)
-    : undefined;
   const formatChannelName = (provider: BotProviderEntryId) =>
     intl.formatMessage({ id: `bots.channel.${provider}` });
   const renderChannelName = (provider: BotProviderEntryId) => {
@@ -1306,7 +1308,7 @@ export function BotsDialog({
                   weixinActivated={Boolean(selectedBotState?.weixinActivatedAt)}
                   secretSaving={secretSaving}
                   onCredentialValueChange={setCredentialValue}
-                  onSaveSecret={() => void handleSaveSecret()}
+                  onSaveSecret={value => void handleSaveSecret(value)}
                   onRemoveSecret={() => void handleRemoveSecret()}
                   onOpenTelegramBotFather={handleOpenTelegramBotFather}
                   onStartWeixinRegistration={() => void handleStartWeixinRegistration()}

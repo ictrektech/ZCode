@@ -1,7 +1,7 @@
 import type { BotConfig, BotProvider, BotReplyGranularity } from "@zcode/shared";
 import { getSupportedBotReplyGranularities } from "@zcode/shared";
 
-export type BotProviderEntryId = BotProvider | "dingding";
+export type BotProviderEntryId = BotProvider;
 
 type BotProviderEntry =
   | { id: BotProvider; label: string; implemented: true }
@@ -12,9 +12,12 @@ export const BOT_PROVIDERS: BotProviderEntry[] = [
   { id: "feishu", label: "Feishu", implemented: true },
   { id: "lark", label: "Lark", implemented: true },
   { id: "telegram", label: "Telegram", implemented: true },
-  { id: "dingding", label: "DingTalk", implemented: false },
-  { id: "discord", label: "Discord", implemented: false },
-  { id: "wecom", label: "WeCom", implemented: false },
+  { id: "dingding", label: "DingTalk", implemented: true },
+  { id: "discord", label: "Discord", implemented: true },
+  { id: "slack", label: "Slack", implemented: true },
+  { id: "qq", label: "QQ", implemented: true },
+  { id: "whatsapp", label: "WhatsApp", implemented: true },
+  { id: "wecom", label: "WeCom", implemented: true },
   { id: "webhook", label: "Webhook", implemented: true },
 ];
 

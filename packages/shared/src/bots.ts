@@ -31,6 +31,10 @@ export const botProviders = [
   "lark",
   "weixin",
   "discord",
+  "slack",
+  "dingding",
+  "qq",
+  "whatsapp",
   "wecom",
 ] as const;
 
@@ -466,6 +470,7 @@ export interface BotsStateFile {
 export interface BotRuntimeInfo {
   /** 最近一次消息投递错误；独立于长连接状态，成功投递后清除。 */
   deliveryError?: string;
+  pairingQr?: string;
   /** 当前进程保留的失败单聊回复；显式重试可能重复此前已收到的内容。 */
   deliveryRetryId?: string;
   botId: string;

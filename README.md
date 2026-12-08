@@ -22,6 +22,8 @@ ZCode 是 AI 编程工作台，提供桌面应用、浏览器界面和终端 Age
 
 VOS 系统管理员可在「模型连接 → VOS 运维」为当前会话授权，由 Agent 诊断并提交提议，在面板中确认修复。AI 相册自动授权不可用时，可通过「模型连接 → 连接 AI 相册」保存当前账户的相册 API Key。
 
+在「模型连接 → Gitea 与 GARM」查看当前账户可访问的 Actions 和 runner 状态。使用 `vos-gitea` MCP 或在会话中调用本地应用；报销技能可调用 V-Lens 并导出 XLSX。机器人渠道配置在「管理机器人」。
+
 构建和发版流程见 [VOS 发布说明](ictrek.app/README.md)。
 
 ## 更新

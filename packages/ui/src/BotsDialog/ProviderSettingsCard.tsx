@@ -148,7 +148,7 @@ export function ProviderSettingsCard({
   weixinActivated: boolean;
   secretSaving: boolean;
   onCredentialValueChange: (value: string) => void;
-  onSaveSecret: () => void;
+  onSaveSecret: (value?: string) => void;
   onRemoveSecret: () => void;
   onOpenTelegramBotFather: () => void;
   onStartWeixinRegistration: () => void;
@@ -158,11 +158,21 @@ export function ProviderSettingsCard({
   onCopyBindCommand: () => void;
 }) {
   const { intl } = useZCodeIntl();
-  if (bot.provider === "webhook") {
-    return null;
-  }
   const hasSecret = Boolean(bot.credentialRef);
   const isFeishuLike = isFeishuBotProvider(bot.provider);
+  const socketChannel = ["discord", "slack", "dingding", "qq", "wecom", "whatsapp"].includes(bot.provider);
+  const [whatsappQr, setWhatsappQr] = useState<string>();
+  useEffect(() => {
+    const pairing = runtime?.pairingQr;
+    if (!pairing) return;
+    let active = true;
+    void QRCode.toDataURL(pairing, { margin: 1, width: 220 }).then(image => {
+      if (active) setWhatsappQr(image);
+    }).catch(() => undefined);
+    return () => { active = false; };
+  }, [runtime?.pairingQr]);
+
+  if (bot.provider === "webhook") return null;
   const isWeixin = bot.provider === "weixin";
   const isConnected = isWeixin ? hasSecret : Boolean(bot.providerUserId);
   const hasRuntimeError = runtime?.status === "error";
@@ -224,6 +234,33 @@ export function ProviderSettingsCard({
         onSaveSecret={onSaveSecret}
       />
     );
+  } else if (bot.provider === "whatsapp" && !hasSecret) {
+    control = (
+      <Button variant="outline" size="lg" disabled={secretSaving} onClick={() => onSaveSecret("wa-device-link")}>
+        <QrCode className="size-4" />
+        {intl.formatMessage({ id: "bots.scanQrCode" })}
+      </Button>
+    );
+  } else if (socketChannel && !hasSecret) {
+    detail = (
+      <DetailPanel>
+        <div className="flex flex-wrap gap-2">
+          <Input
+            size="lg"
+            type="password"
+            aria-label={intl.formatMessage({ id: "bots.credentialPlaceholder" })}
+            value={credentialValue}
+            onChange={event => onCredentialValueChange(event.target.value)}
+            placeholder={intl.formatMessage({ id: `bots.socketCredential.${bot.provider}` })}
+            className="min-w-44 flex-1"
+            disabled={secretSaving}
+          />
+          <Button variant="outline" size="lg" onClick={() => onSaveSecret()} disabled={secretSaving || !credentialValue.trim()}>
+            {intl.formatMessage({ id: "bots.saveSecret" })}
+          </Button>
+        </div>
+      </DetailPanel>
+    );
   } else if ((isFeishuLike && !hasSecret) || (isWeixin && !hasSecret)) {
     const loading = isWeixin ? weixinRegistrationLoading : feishuRegistrationLoading;
     control = (
@@ -240,7 +277,7 @@ export function ProviderSettingsCard({
   } else {
     control = (
       <div className="flex w-full flex-wrap justify-end gap-2">
-        {!showBindCode && !hasRuntimeError ? (
+        {!showBindCode && !hasRuntimeError && (!socketChannel || runtime?.status === "connected") ? (
           <Button variant="outline" size="lg" onClick={onCreateBindCode}>
             {intl.formatMessage({ id: "bots.bind" })}
           </Button>
@@ -297,6 +334,21 @@ export function ProviderSettingsCard({
             </dl>
           </div>
         </div>
+      </DetailPanel>
+    );
+  } else if (bot.provider === "whatsapp" && runtime?.pairingQr && whatsappQr) {
+    detail = (
+      <DetailPanel>
+        <img src={whatsappQr} className="mx-auto size-40" alt={intl.formatMessage({ id: "bots.whatsappPairing" })} />
+        <p className="text-center text-ui-base">{intl.formatMessage({ id: "bots.whatsappPairing" })}</p>
+      </DetailPanel>
+    );
+  } else if (socketChannel && hasRuntimeError) {
+    detail = (
+      <DetailPanel>
+        <p role="alert" className="text-ui-base text-destructive">
+          {intl.formatMessage({ id: "bots.socketConnectionFailed" })}
+        </p>
       </DetailPanel>
     );
   } else if (showBindCode) {

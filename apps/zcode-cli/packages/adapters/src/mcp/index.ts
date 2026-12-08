@@ -2366,7 +2366,7 @@ class NodeMcpAdapter implements McpPort {
       const officialAuthFetch = this.createOfficialAuthFetch(config, serverName, generation);
       const vosOrigin = process.env["ZCODE_VOS_CAPABILITY_URL"];
       const vosKey = process.env["ZCODE_VOS_CAPABILITY"];
-      const headers = vosKey && vosOrigin && [`${vosOrigin}/mcphub/mcp`, `${vosOrigin}/photocraft/mcp`].includes(config.url)
+      const headers = vosKey && vosOrigin && [`${vosOrigin}/mcphub/mcp`, `${vosOrigin}/photocraft/mcp`, `${vosOrigin}/gitea/mcp`].includes(config.url)
         ? { ...config.headers, Authorization: `Bearer ${vosKey}` }
         : config.headers;
       return {

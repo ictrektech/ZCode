@@ -52,7 +52,7 @@ import { normalizeInterfaceMode } from "@/lib/interfaceMode.js";
 import type { Theme } from "@/useTheme.js";
 import { BotsDialog } from "@/BotsDialog.js";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog.js";
-import { VosAlbumConnectionDialog, VosConversationOps, VosOpsSection } from "@/vos-operations/index.js";
+import { VosAlbumConnectionDialog, VosCiPanel, VosConversationOps, VosOpsSection } from "@/vos-operations/index.js";
 import { MarkdownPreviewContent } from "@/previewPaneMarkdownContent.js";
 import { setPendingSettingsSectionIntent } from "@/lib/settingsNavigation.js";
 import { useTabStore } from "@/store/TabStoreProvider.js";
@@ -63,7 +63,7 @@ import {
   useWorkspaceSidebarFooterUsageSummaryState,
 } from "@/WorkspaceSidebarFooterUsageSummary.js";
 
-const VOS_BOT_PROVIDERS: readonly BotProvider[] = ["feishu", "lark", "telegram", "weixin"];
+const VOS_BOT_PROVIDERS: readonly BotProvider[] = ["feishu", "lark", "telegram", "weixin", "discord", "slack", "wecom", "dingding", "qq", "whatsapp"];
 
 function VosGuideDialog({ onClose }: { onClose: () => void }) {
   const { locale, intl } = useZCodeIntl();
@@ -181,6 +181,7 @@ export const WorkspaceSidebarFooter = memo(function WorkspaceSidebarFooterCompon
   const [guideOpen, setGuideOpen] = useState(false);
   const [opsOpen, setOpsOpen] = useState(false);
   const [albumOpen, setAlbumOpen] = useState(false);
+  const [ciOpen, setCiOpen] = useState(false);
   const openSettingsTab = useTabStore((state) => state.openSettingsTab);
   const vos = systemLocaleSource === "vos";
   const openModelSettings = () => {
@@ -294,6 +295,17 @@ export const WorkspaceSidebarFooter = memo(function WorkspaceSidebarFooterCompon
       ) : null}
       {vos && guideOpen ? <VosGuideDialog onClose={() => setGuideOpen(false)} /> : null}
       {vos && albumOpen ? <VosAlbumConnectionDialog onClose={() => setAlbumOpen(false)} /> : null}
+      {vos && ciOpen ? (
+        <Dialog open onOpenChange={setCiOpen}>
+          <DialogContent className="max-h-[85vh] max-w-[min(94vw,52rem)] overflow-auto">
+            <DialogTitle>{locale === "zh-CN" ? "Gitea 与 GARM" : "Gitea and GARM"}</DialogTitle>
+            <DialogDescription>
+              {locale === "zh-CN" ? "查看仓库工作流和 Runner 状态。" : "View repository workflows and runner status."}
+            </DialogDescription>
+            <VosCiPanel />
+          </DialogContent>
+        </Dialog>
+      ) : null}
       {vos && opsOpen ? (
         <Dialog open onOpenChange={setOpsOpen}>
           <DialogContent className="flex h-[min(85vh,54rem)] max-w-[min(94vw,65rem)] flex-col overflow-hidden">
@@ -410,6 +422,9 @@ export const WorkspaceSidebarFooter = memo(function WorkspaceSidebarFooterCompon
                 </DropdownMenuItem>
                 <DropdownMenuItem onSelect={openModelSettings}>
                   {locale === "zh-CN" ? "添加第三方模型供应商" : "Add a third-party provider"}
+                </DropdownMenuItem>
+                <DropdownMenuItem onSelect={() => setCiOpen(true)}>
+                  {locale === "zh-CN" ? "Gitea 与 GARM" : "Gitea and GARM"}
                 </DropdownMenuItem>
                 <DropdownMenuItem onSelect={() => setAlbumOpen(true)}>
                   {locale === "zh-CN" ? "连接 AI 相册" : "Connect AI Album"}

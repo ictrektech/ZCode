@@ -27,8 +27,7 @@ ZCode Sites 服务发布网站。
 存储卷。对应 VOS 应用需要已安装，且当前账户有访问权限。打开「设置 → MCP 服务器」，在范围菜单中
 选择「用户」，即可找到「vos-mcphub」，它连接本机 VOS 的 MCPHub，并使用当前账户可访问的工具。
 
-在「管理机器人」中配对飞书、Lark、Telegram 或微信，并设定机器人可用
-的工作区。使用 V-Scheduler 的机器人在账户会话过期或应用重启后，需要从
+在「管理机器人」中配对所选渠道，并设定机器人可用的工作区。使用 V-Scheduler 的机器人在账户会话过期或应用重启后，需要从
 VOS 重新打开 zcode。
 
 ## 接口
@@ -127,3 +126,69 @@ POST 还须带同源 `Origin` 和 `Content-Type: application/json`。
 429 `too-many-grants` 表示达到授权或提议数量上限。502
 `upstream-unavailable` 表示依赖服务失败。VOS 或 V-Scheduler 在
 复核执行条件后也可能拒绝修复。
+
+### Gitea Actions 与 GARM
+
+打开「模型连接 → Gitea 与 GARM」。在 Gitea 中选择仓库，查看最新 20 次
+Actions 运行。仓库列表每页 50 项。GARM 可切换查看 Runner 池、实例和作业，
+用于对照正在排队的任务、runner 状态和标签。查看 GARM 需要 VOS 系统
+管理员权限。如需操作仓库，在「设置 → MCP 服务器」切换到「用户」范围，
+启用 `vos-gitea`。在会话中可请 zcode 读取仓库或诊断 Actions。明确要求
+触发或重跑工作流时，按当前 Gitea 账户在该仓库的权限执行。Runner 池设置
+在 GARM 应用内管理。
+
+面板调用 `/app/com.ictrek.zcode/_vos/ci/` 下的 GET 接口。请求须带
+当前 zcode VOS 会话 Cookie 和同源 `X-ZCode-VOS: 1`。Gitea 前缀
+`gitea/api/v1/` 支持 `user`、`user/repos`、`repos/<owner>/<repo>`，
+以及仓库下的 `/actions/workflows`、`/actions/workflows/<workflow>`、
+`/actions/runs`、`/actions/runs/<run-id>`、`/actions/runs/<run-id>/jobs`
+和 `/actions/runners`。运行 ID 是十进制数字。仓库、所有者和工作流名
+允许 1–128 个字母、数字、点、下划线或连字符，首位不能是点。网关代传
+Gitea 授权，响应和查询参数遵循原接口。例如
+`gitea/api/v1/user/repos?page=1&limit=50` 返回当前账户可见仓库，
+`…/actions/runs?limit=20` 返回 `workflow_runs`。Gitea MCP 使用
+Streamable HTTP，仓库、文件、分支、合并请求和议题工具继承 Gitea 权限。
+
+GARM 前缀 `garm/api/v1/` 支持 `controller`、`pools`、
+`pools/<id>`、`pools/<id>/instances`、`instances`、
+`instances/<name>`、`jobs` 和 `repositories`。网关用当前 VOS 访问
+令牌换取 GARM JWT，只返回诊断字段。列表返回 `items` 和
+`truncated`，最多返回前 100 项。池字段包括 ID、归属、提供方、启用状态、
+镜像、架构、最少闲置、最大 runner 数和标签。实例字段包括名称、池、
+提供方和 runner 状态、架构与时间。作业字段包括运行 ID、名称、状态、
+结果、仓库和 runner。控制器和仓库返回身份和非凭据配置字段。无对应
+路由或方法时返回 404 或 405。401 `vos_session_required` 表示会话已
+过期，403 `invalid_origin_or_content_type` 表示浏览器来源校验失败，
+502 `ci_unavailable` 表示服务不可达。依赖服务的角色和资源错误保留
+HTTP 状态，错误标识为 `garm_identity_unavailable`、
+`garm_diagnostics_failed` 或 `gitea_diagnostics_failed`。
+
+### 报销单与 V-Lens
+
+在会话中请 zcode 将当前项目内的发票整理成费用报销单。内置报销技能把申请和
+原件保存在项目的 `reimbursements/`，校验字段后导出 XLSX。默认用会话模型
+提取字段。如果用户选择本地 OCR，技能以当前 VOS 账户调用 V-Lens 0.1.19
+或更新版本。接口接收 multipart 的 `file` 和可选 `model`（默认
+`auto`）。单文件最大 10 MiB，含 multipart 封装的请求最大 12 MiB，
+须提供请求长度。识别返回字段，不在 V-Lens 创建发票记录。导出前请核对
+识别结果。已安装 V-Office 且当前账户有权限时，可在那里在线编辑导出的表格。
+
+### 机器人渠道
+
+在「管理机器人」中选择渠道，保存凭据或扫描设备二维码，再按提示通过消息
+绑定。九种平台为微信、飞书／Lark、Telegram、Discord、Slack、钉钉、QQ、
+企业微信和 WhatsApp。飞书和 Lark 按服务区域分别显示。
+
+| 渠道 | 接入方式 |
+| --- | --- |
+| Discord | 填写 Bot Token，开启 Message Content Intent，再将机器人邀请到目标服务器。 |
+| Slack | 开启 Socket Mode，订阅 `message.im` 和 `app_mention`，授予 `chat:write`。将 `xoxb-` 与 `xapp-` 令牌用空格隔开后填写。 |
+| 钉钉 | 开启机器人 Stream 模式，将 Client ID 和 Client Secret 用空格隔开后填写。 |
+| QQ | 开启 WebSocket 消息，将 App ID 和 App Secret 用空格隔开后填写。 |
+| 企业微信 | 开启智能机器人长连接模式，将 Bot ID 和 Secret 用空格隔开后填写。 |
+| WhatsApp | 在「已关联设备」扫码，随后在私聊中绑定。如需撤销设备，在 WhatsApp 的「已关联设备」中移除。 |
+
+渠道由应用发起出站连接。机器人凭据和 WhatsApp 设备状态归创建它们的 VOS
+账户。新增渠道处理文本消息，媒体、卡片和投递方式因平台而异。管理机器人页
+显示连接状态及可用的设备关联二维码。配置和绑定复用宿主的已认证 RPC，
+新增传输无需对外开放 webhook。

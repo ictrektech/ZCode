@@ -142,6 +142,7 @@ import type {
   BotTransientInteractionCardHandle,
   BotTypingTarget,
 } from "./providers/types.js";
+import { createSocketBotChannels } from "./socket-channels/index.js";
 import { createTelegramBotProvider } from "./providers/telegramProvider.js";
 import { createWebhookBotProvider } from "./providers/webhookProvider.js";
 import { createWeixinBotProvider } from "./providers/weixinProvider.js";
@@ -827,6 +828,16 @@ export function createBotsService(
   const inboundProcessingQueuesByContext = new Map<string, Promise<void>>();
   let botStorageMigrationPromise: Promise<void> | null = null;
   let cachedLocale: Locale | undefined;
+  const socketChannels = createSocketBotChannels({
+    enabled: runStartupBackgroundTasks && Boolean(process.env.ZCODE_VOS_CAPABILITY),
+    readConfig: async () => { await ensureBotStorageMigrated(); return await repo.readConfig(); },
+    loadCredential: key => deps.credentialService.load(key),
+    processProviderCallback,
+    statusSink: {
+      getRuntimeStatus: id => runtimeByBotId.get(id),
+      setRuntimeStatus,
+    },
+  });
   const providers: Record<BotProvider, BotProviderAdapter | null> = {
     telegram: createTelegramBotProvider({
       loadCredential: (key) => deps.credentialService.load(key),
@@ -845,8 +856,12 @@ export function createBotsService(
     weixin: createWeixinBotProvider({
       loadCredential: (key) => deps.credentialService.load(key),
     }),
-    discord: null,
-    wecom: null,
+    discord: socketChannels.provider("discord"),
+    slack: socketChannels.provider("slack"),
+    wecom: socketChannels.provider("wecom"),
+    dingding: socketChannels.provider("dingding"),
+    qq: socketChannels.provider("qq"),
+    whatsapp: socketChannels.provider("whatsapp"),
   };
   let service: IBotsService & {
     disposeAll(): void;
@@ -8278,6 +8293,7 @@ export function createBotsService(
           telegramRuntime.dispose(),
           weixinRuntime.dispose(),
           feishuRuntime.dispose(),
+          socketChannels.dispose(),
         ]);
         await Promise.allSettled([
           ...pendingInputs,
@@ -8299,6 +8315,7 @@ export function createBotsService(
           telegramRuntime.scheduleRefresh();
           weixinRuntime.scheduleRefresh();
           feishuRuntime.scheduleRefresh();
+          socketChannels.scheduleRefresh();
         }
       });
       return storageRecoveryPromise;
@@ -8322,6 +8339,7 @@ export function createBotsService(
       telegramRuntime.scheduleRefresh(savedConfig);
       weixinRuntime.scheduleRefresh(savedConfig);
       feishuRuntime.scheduleRefresh(savedConfig);
+      socketChannels.scheduleRefresh(savedConfig);
       return savedConfig;
     },
     async listBots() {
@@ -8384,6 +8402,7 @@ export function createBotsService(
       telegramRuntime.scheduleRefresh(savedConfig);
       weixinRuntime.scheduleRefresh(savedConfig);
       feishuRuntime.scheduleRefresh(savedConfig);
+      socketChannels.scheduleRefresh(savedConfig);
       return bot;
     },
     async removeBotSecret(botId: string) {
@@ -8419,6 +8438,8 @@ export function createBotsService(
       telegramRuntime.scheduleRefresh(savedConfig);
       weixinRuntime.scheduleRefresh(savedConfig);
       feishuRuntime.scheduleRefresh(savedConfig);
+      await socketChannels.clear(bot);
+      socketChannels.scheduleRefresh(savedConfig);
       if (bot.credentialRef) {
         await deps.credentialService.delete(bot.credentialRef);
       }
@@ -8445,6 +8466,8 @@ export function createBotsService(
       });
       telegramRuntime.scheduleRefresh();
       weixinRuntime.scheduleRefresh();
+      if (bot) await socketChannels.clear(bot);
+      socketChannels.scheduleRefresh();
       await repo.updateContext(botId, () => undefined);
       if (bot?.credentialRef) {
         await deps.credentialService.delete(bot.credentialRef);
@@ -9969,6 +9992,7 @@ export function createBotsService(
         telegramRuntime.dispose(),
         weixinRuntime.dispose(),
         feishuRuntime.dispose(),
+        socketChannels.dispose(),
       ]).then(() => undefined);
       return shutdownPromise;
     },
@@ -9993,6 +10017,7 @@ export function createBotsService(
     void telegramRuntime.refresh();
     void weixinRuntime.refresh();
     void feishuRuntime.refresh();
+    socketChannels.scheduleRefresh();
     void ensureBotStorageMigrated()
       .then(async () => {
         for (const context of Object.values((await repo.readState()).bots)) {

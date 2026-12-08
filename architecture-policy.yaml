@@ -2105,6 +2105,17 @@ modules:
       - packages/ui/src/vos-operations/index.ts
     layers:
       ui: .
+  # socket-bot-channels：由 architecture:adopt 登记
+  - id: socket-bot-channels
+    roots:
+      - packages/services/src/bots/socket-channels
+    managed: true
+    requires: [shared, services]
+    publicEntrypoints:
+      - packages/services/src/bots/socket-channels/index.ts
+      - packages/services/src/bots/socket-channels/contract.ts
+    layers:
+      adapters: .
 
 global:
   # 临时时间戳（2026-09-10）：unmanaged-new-file 只约束此日期之后首次入库的文件。

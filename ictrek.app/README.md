@@ -49,3 +49,8 @@ isolated test network and point the candidate's `VOS_OIDC_USERINFO_URL` and
 origin. Use a fresh test storage directory and the tenant confinement settings
 from `src/docker-compose.yml`. Repeat installed acceptance with actual VOS
 accounts and models as described in the [VOS specification](../specs/vos/README.md).
+
+The Slack, QQ and WhatsApp channel icons use the paths in dsh-im revision
+`9642128415adbc15475e4c03fe6a77c2ae4b08c9`. QQ and WhatsApp marks use Simple
+Icons path data under CC0 1.0. Product marks identify their respective services.
+The dsh-im notice ships in `runtime/LICENSE-dsh-im`.

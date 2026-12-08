@@ -5,6 +5,7 @@ import { join } from "node:path";
 const appOrigins = {
   office: process.env.VOS_OFFICE_URL ?? "http://v-office-storage:5000",
   "image-studio": process.env.VOS_IMAGE_STUDIO_URL ?? "http://image-studio-backend:5000",
+  "v-lens": process.env.VOS_VLENS_URL ?? "http://172.17.0.1:1182/app/com.ictrek.v-lens",
   album: process.env.VOS_ALBUM_URL ?? "http://172.17.0.1:1182/app/com.ictrek.ai-album/api",
   photocraft: process.env.VOS_PHOTOCRAFT_URL ?? "http://172.17.0.1:1182/app/com.ictrek.photocraft/storage",
 };
@@ -20,6 +21,10 @@ const allowed = {
     GET: /^(?:\/health|\/api\/v1\/(?:about|me|models(?:\/[^/]+)?|compute\/placements|jobs(?:\/[^/]+)?|outputs\/[^/]+\/[^/]+))$/,
     POST: /^\/api\/v1\/(?:inputs|generate)$/,
     DELETE: /^\/api\/v1\/jobs\/[^/]+$/,
+  },
+  "v-lens": {
+    GET: /^\/api\/(?:health|invoices\/ocr-models)$/,
+    POST: /^\/api\/invoices\/extract$/,
   },
   album: {
     GET: /^\/(?:server\/ping|users\/me|albums(?:\/[^/]+)?|search\/(?:person|explore|cities|places)|assets\/[^/]+(?:\/(?:thumbnail|original))?)$/,

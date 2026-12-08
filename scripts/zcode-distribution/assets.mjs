@@ -1,4 +1,4 @@
-import { chmod, cp, mkdir, readdir, readFile, rm, stat } from "node:fs/promises";
+import { chmod, cp, mkdir, readdir, readFile, realpath, rm, stat } from "node:fs/promises";
 import { createRequire } from "node:module";
 import { dirname, relative, resolve, sep } from "node:path";
 import {
@@ -79,6 +79,12 @@ async function resolvePackageJsonPath(requireFrom, packageName) {
   } catch (error) {
     if (error?.code !== "ERR_PACKAGE_PATH_NOT_EXPORTED") {
       throw error;
+    }
+    // ESM-only SDKs may block both require() and the package.json export.
+    // Resolve their installed package directory from Node's lookup paths.
+    for (const dir of requireFrom.resolve.paths(packageName) ?? []) {
+      const candidate = resolve(dir, packageName, "package.json");
+      if (await pathExists(candidate) && (await readJson(candidate)).name === packageName) return await realpath(candidate);
     }
     let current = dirname(requireFrom.resolve(packageName));
     for (;;) {
@@ -163,6 +169,10 @@ export async function copyRuntimeNodeModules(packageRoot) {
       requireFrom: requireFromServer,
       seen,
     });
+  }
+  const requireFromServices = createRequire(resolve(root, "packages", "services", "package.json"));
+  for (const packageName of ["@tencent-connect/qqbot-nodejs", "@wecom/aibot-node-sdk", "@whiskeysockets/baileys", "dingtalk-stream"]) {
+    await copyRuntimePackageTree({ packageName, packageRoot, requireFrom: requireFromServices, seen });
   }
   // CLI 的浏览器运行时同样是外部依赖，不能依赖开发仓库的 hoisted node_modules。
   await copyRuntimePackageTree({

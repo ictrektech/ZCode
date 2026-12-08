@@ -12,6 +12,9 @@ import {
   TelegramChannelIcon,
   WeComChannelIcon,
   WeixinChannelIcon,
+  QqChannelIcon,
+  SlackChannelIcon,
+  WhatsappChannelIcon,
 } from "@/assets/channel-icons/index.js";
 import type { BotProviderEntryId } from "@/botsUi.js";
 import { cn } from "@/components/lib/utils.js";
@@ -68,6 +71,19 @@ export function formatBotDisplayName(
   return name.trim() || fallbackName;
 }
 
+const providerIcons: Partial<Record<BotProviderEntryId | "new", string>> = {
+  telegram: TelegramChannelIcon,
+  weixin: WeixinChannelIcon,
+  feishu: FeishuChannelIcon,
+  lark: FeishuChannelIcon,
+  dingding: DingDingChannelIcon,
+  discord: DiscordChannelIcon,
+  wecom: WeComChannelIcon,
+  qq: QqChannelIcon,
+  slack: SlackChannelIcon,
+  whatsapp: WhatsappChannelIcon,
+};
+
 export function ProviderIcon({
   provider,
   className,
@@ -75,20 +91,7 @@ export function ProviderIcon({
   provider?: BotProviderEntryId | "new";
   className?: string;
 }) {
-  const iconSrc =
-    provider === "telegram"
-      ? TelegramChannelIcon
-      : provider === "weixin"
-        ? WeixinChannelIcon
-        : provider === "feishu" || provider === "lark"
-          ? FeishuChannelIcon
-          : provider === "dingding"
-            ? DingDingChannelIcon
-            : provider === "discord"
-              ? DiscordChannelIcon
-              : provider === "wecom"
-                ? WeComChannelIcon
-                : null;
+  const iconSrc = provider && providerIcons[provider];
 
   if (iconSrc) {
     return (
