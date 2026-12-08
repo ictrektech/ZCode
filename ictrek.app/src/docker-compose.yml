@@ -15,11 +15,12 @@ x-zcode: &zcode
     - traefik.http.services.zcode.loadbalancer.server.port=8080
     - traefik.http.routers.zcode.service=zcode
     - traefik.http.routers.zcode-entry.entrypoints=web,web-internal
-    - 'traefik.http.routers.zcode-entry.rule=Path(`/app/com.ictrek.zcode/`) && HeaderRegexp(`Sec-Fetch-Dest`, `^document$`)'
+    - 'traefik.http.routers.zcode-entry.rule=(Path(`/app/com.ictrek.zcode`) || Path(`/app/com.ictrek.zcode/`)) && HeaderRegexp(`Sec-Fetch-Dest`, `^document$`)'
+    - traefik.http.routers.zcode-entry.priority=1000
     - traefik.http.routers.zcode-entry.service=zcode
     - traefik.http.routers.zcode-entry.middlewares=zcode-entry
-    - 'traefik.http.middlewares.zcode-entry.redirectregex.regex=^https?://[^/]+/app/com.ictrek.zcode/.*$'
-    - 'traefik.http.middlewares.zcode-entry.redirectregex.replacement=${ROUTER_HASH_PATH}'
+    - 'traefik.http.middlewares.zcode-entry.redirectregex.regex=^(https?://[^/]+)/app/com\.ictrek\.zcode/?(?:\?.*)?$'
+    - 'traefik.http.middlewares.zcode-entry.redirectregex.replacement=$${1}/#/app/app-drawer/com.ictrek.zcode/zcode'
   healthcheck:
     test: [CMD, curl, -fsS, 'http://127.0.0.1:8080/app/com.ictrek.zcode/_vos/health']
     interval: 30s
