@@ -1,0 +1,66 @@
+import assert from "node:assert/strict";
+import { createServer } from "node:http";
+
+// The fixture binds only to the test network. Its data is synthetic.
+if (process.argv[2] === "fixture") {
+  createServer((req, res) => {
+    const token = req.headers.authorization?.replace(/^Bearer /, "");
+    const identity = /^[ab]$/.test(token ?? "") ? token : null;
+    res.setHeader("content-type", "application/json");
+    if (!identity) {
+      res.statusCode = 401;
+      return res.end(JSON.stringify({ code: 10001 }));
+    }
+    if (req.url === "/userinfo") {
+      return res.end(JSON.stringify({ sub: `zcode-smoke-${identity}`, preferred_username: `smoke-${identity}` }));
+    }
+    if (req.url === "/api/v1/models") {
+      return res.end(JSON.stringify({
+        models: [{ qualified: `smoke/model-${identity}`, endpoints: ["chat/completions"], kind: "chat" }],
+      }));
+    }
+    if (req.url === "/api/v1/me") return res.end(JSON.stringify({ account: identity }));
+    res.statusCode = 404;
+    res.end("{}");
+  }).listen(8082, "0.0.0.0");
+} else {
+  const origin = process.argv[2];
+  assert.ok(origin, "Usage: node runtime-smoke.mjs <origin>");
+  const url = `${origin}/app/com.ictrek.zcode/`;
+  const get = (path, cookie) => fetch(url + path, {
+    headers: cookie ? { cookie } : {},
+    signal: AbortSignal.timeout(45_000),
+  });
+  const login = (token, cookie, requestOrigin = origin) => fetch(url + "_vos/session", {
+    method: "POST",
+    headers: { origin: requestOrigin, "content-type": "application/json", ...(cookie ? { cookie } : {}) },
+    body: JSON.stringify({ access_token: token }),
+    signal: AbortSignal.timeout(15_000),
+  });
+  const cookie = response => response.headers.get("set-cookie")?.split(";")[0];
+
+  assert.deepEqual(await (await get("_vos/health")).json(), { status: "ok" });
+  assert.equal((await get("api/server-info")).status, 401);
+  assert.equal((await login("x")).status, 401);
+  assert.equal((await login("a", undefined, "https://example.invalid")).status, 403);
+  const first = await login("a");
+  assert.equal(first.status, 200);
+  const a = cookie(first);
+  const same = await login("a", a);
+  assert.equal(cookie(same), a);
+  assert.equal((await same.json()).same, true);
+  const firstInfo = await get("api/server-info", a);
+  assert.equal(firstInfo.status, 200);
+  const aWorkspace = (await firstInfo.json()).workspaces[0].path;
+
+  const second = await login("b", a);
+  const b = cookie(second);
+  assert.ok(b && b !== a);
+  assert.equal((await second.json()).same, false);
+  assert.equal((await get("api/server-info", a)).status, 401);
+  const secondInfo = await get("api/server-info", b);
+  assert.equal(secondInfo.status, 200);
+  assert.notEqual((await secondInfo.json()).workspaces[0].path, aWorkspace);
+  assert.equal((await get("api/rpc-host-capability", b)).status, 404);
+  console.log("ZCode VOS gateway smoke passed");
+}

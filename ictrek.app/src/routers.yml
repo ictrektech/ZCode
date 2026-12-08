@@ -1,0 +1,10 @@
+routers:
+  - id: zcode
+    kind: page
+    title: {zh-CN: zcode, en: zcode}
+    icon: lucide:code-xml
+    order: 211
+    iframe-src: /app/com.ictrek.zcode/?v=__APP_VERSION__
+    keep-alive: true
+    entry-point: true
+    embed: true

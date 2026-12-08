@@ -1,7 +1,7 @@
 import { useSetInterfaceModeWithTelemetry } from "@/lib/appTelemetry.js";
 import { SidebarNativeTooltip, ControlHintTooltip } from "@/ControlHintTooltip.js";
 /* oxlint-disable eslint(max-lines) -- footer 聚合账户、主题、模式和快捷键菜单。 */
-import type { Locale, UserInfo } from "@zcode/shared";
+import type { BotProvider, Locale, UserInfo } from "@zcode/shared";
 import { memo, useCallback, useEffect, useState, type ReactNode } from "react";
 import { DesktopCommandIds, LOCALE_NATIVE_NAMES, SUPPORTED_LOCALES } from "@zcode/shared";
 import {
@@ -50,12 +50,15 @@ import { useShortcutCommandLabel } from "@/shortcuts/useShortcutBindings.js";
 import { useZCodeStore } from "@/store/StoreProvider.js";
 import { normalizeInterfaceMode } from "@/lib/interfaceMode.js";
 import type { Theme } from "@/useTheme.js";
+import { BotsDialog } from "@/BotsDialog.js";
 import { WorkspaceWebRemoteControlTrigger } from "@/WorkspaceWebRemoteControlTrigger.js";
 import {
   WorkspaceSidebarFooterPlanBadge,
   WorkspaceSidebarFooterUsageSummaryContent,
   useWorkspaceSidebarFooterUsageSummaryState,
 } from "@/WorkspaceSidebarFooterUsageSummary.js";
+
+const VOS_BOT_PROVIDERS: readonly BotProvider[] = ["feishu", "lark", "telegram", "weixin"];
 
 const DESKTOP_ZOOM_MIN_LEVEL = -3;
 const DESKTOP_ZOOM_MAX_LEVEL = 5;
@@ -131,7 +134,8 @@ export const WorkspaceSidebarFooter = memo(function WorkspaceSidebarFooterCompon
   banner?: ReactNode;
   className?: string;
 }) {
-  const { intl } = useZCodeIntl();
+  const { intl, locale, systemLocaleSource } = useZCodeIntl();
+  const [botsOpen, setBotsOpen] = useState(false);
   const platform = usePlatform();
   const openRewards = useOpenRewards();
   const interfaceMode = useZCodeStore((state) => state.interfaceMode);
@@ -234,6 +238,9 @@ export const WorkspaceSidebarFooter = memo(function WorkspaceSidebarFooterCompon
     // footer 被 Settings 复用，页面专属边距由调用方传入，避免修改共享默认样式。
     <footer className={cn("flex shrink-0 flex-col gap-2.5 px-4 pt-2 pb-4", className)}>
       {banner}
+      {systemLocaleSource === "vos" && botsOpen ? (
+        <BotsDialog open={botsOpen} onOpenChange={setBotsOpen} allowedProviders={VOS_BOT_PROVIDERS} />
+      ) : null}
       <div className="flex min-w-0 gap-2">
         <DropdownMenu open={profileMenuOpen} onOpenChange={setProfileMenuOpen}>
           <DropdownMenuTrigger asChild>
@@ -320,6 +327,19 @@ export const WorkspaceSidebarFooter = memo(function WorkspaceSidebarFooterCompon
                 </div>
                 <DropdownMenuSeparator />
               </>
+            ) : null}
+            {systemLocaleSource === "vos" ? (
+              <DropdownMenuItem onSelect={() => setBotsOpen(true)}>
+                {intl.formatMessage({ id: "webRemoteControl.botChannel.manageBots" })}
+              </DropdownMenuItem>
+            ) : null}
+            {systemLocaleSource === "vos" ? (
+              <DropdownMenuItem asChild>
+                <a href={`/app/com.ictrek.zcode/_vos/help?lang=${locale === "zh-CN" ? "zh-CN" : "en"}`}
+                   target="_blank" rel="noopener noreferrer">
+                  {locale === "zh-CN" ? "VOS 使用与 API 文档" : "VOS Guide and API"}
+                </a>
+              </DropdownMenuItem>
             ) : null}
             <DropdownMenuSub>
               <DropdownMenuSubTrigger>

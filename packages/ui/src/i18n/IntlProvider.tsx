@@ -91,12 +91,14 @@ export function shouldApplyLocaleBroadcastMessage(
   return true;
 }
 
-function createIntl(locale: Locale): IntlInstance {
+function createIntl(locale: Locale, systemLocaleSource?: "vos"): IntlInstance {
   // noUncheckedIndexedAccess：用 ?? 回退到默认语言的翻译
   const messages = MESSAGES[locale] ?? MESSAGES[DEFAULT_LOCALE]!;
   return {
     formatMessage({ id }, values) {
-      let msg = messages[id] ?? id;
+      const followsVos = systemLocaleSource === "vos" &&
+        (id === "settings.locale.system" || id === "sidebar.settings.systemDefault");
+      let msg = followsVos ? (locale === "zh-CN" ? "跟随 VOS" : "Follow VOS") : (messages[id] ?? id);
       if (values) {
         for (const [key, val] of Object.entries(values)) {
           msg = msg.replaceAll(`{${key}}`, String(val));
@@ -111,6 +113,7 @@ interface IntlContextValue {
   intl: IntlInstance;
   locale: Locale;
   localePreference: LocalePreference;
+  systemLocaleSource?: "vos";
   /**
    * 语言是否已确定：有 settingService 时要等持久化设置读完（或用户/其他窗口显式切换）才为 true。
    * 之前 locale 只是占位初值，不能同步给 Main / 用作发往服务端的语言。
@@ -133,6 +136,8 @@ export function ZCodeIntlProvider({
   initialLocale,
   preferSettingServiceLocale = false,
   resolveSystemLocale: resolveHostSystemLocale,
+  systemLocaleSource,
+  watchSystemLocale,
 }: {
   children: ReactNode;
   settingService?: ISettingService;
@@ -140,6 +145,8 @@ export function ZCodeIntlProvider({
   initialLocale?: Locale;
   preferSettingServiceLocale?: boolean;
   resolveSystemLocale?: () => Locale | Promise<Locale>;
+  systemLocaleSource?: "vos";
+  watchSystemLocale?: (listener: (locale: Locale) => void) => (() => void) | undefined;
 }) {
   const applyingBroadcastRef = useRef(false);
   const ignoredLocalLocaleBroadcastPayloadRef = useRef<LocaleBroadcastPayload | null>(null);
@@ -161,16 +168,17 @@ export function ZCodeIntlProvider({
   }, [resolveHostSystemLocale, resolveNavigatorSystemLocale]);
 
   const readStoredPreference = useCallback((): LocalePreference | null => {
+    if (systemLocaleSource === "vos") return null;
     const raw = readSafeLocalStorage(LOCALE_PREFERENCE_KEY);
     if (isLocalePreference(raw)) {
       return raw;
     }
     return null;
-  }, []);
+  }, [systemLocaleSource]);
 
   const persistLocalePreference = useCallback((preference: LocalePreference) => {
-    writeSafeLocalStorage(LOCALE_PREFERENCE_KEY, preference);
-  }, []);
+    if (systemLocaleSource !== "vos") writeSafeLocalStorage(LOCALE_PREFERENCE_KEY, preference);
+  }, [systemLocaleSource]);
 
   const [localePreference, setLocalePreferenceState] = useState<LocalePreference>(
     () => initialLocale ?? readStoredPreference() ?? "system",
@@ -220,7 +228,7 @@ export function ZCodeIntlProvider({
         settingsLocale: settings.locale,
         settingsLocalePreference: settings.localePreference,
         preferSettingServiceLocale,
-      });
+      }) ?? (systemLocaleSource === "vos" ? "system" : null);
       if (disposed) {
         return;
       }
@@ -266,6 +274,7 @@ export function ZCodeIntlProvider({
     enqueueLocalePreferenceUpdate,
     resolveSystemLocale,
     settingService,
+    systemLocaleSource,
   ]);
 
   const locale = useMemo<Locale>(() => {
@@ -383,11 +392,19 @@ export function ZCodeIntlProvider({
     [setLocalePreference],
   );
 
-  const intl = useMemo(() => createIntl(locale), [locale]);
+  useEffect(() => {
+    if (localePreference !== "system") return;
+    return watchSystemLocale?.((nextLocale) => {
+      setSystemLocale(nextLocale);
+      enqueueLocalePreferenceUpdate(localePreferenceOperationSeqRef.current, nextLocale, "system");
+    });
+  }, [enqueueLocalePreferenceUpdate, localePreference, watchSystemLocale]);
+
+  const intl = useMemo(() => createIntl(locale, systemLocaleSource), [locale, systemLocaleSource]);
 
   const value = useMemo<IntlContextValue>(
-    () => ({ intl, locale, localePreference, localeResolved, setLocale, setLocalePreference }),
-    [intl, locale, localePreference, localeResolved, setLocale, setLocalePreference],
+    () => ({ intl, locale, localePreference, localeResolved, setLocale, setLocalePreference, systemLocaleSource }),
+    [intl, locale, localePreference, localeResolved, setLocale, setLocalePreference, systemLocaleSource],
   );
 
   return <IntlContext value={value}>{children}</IntlContext>;

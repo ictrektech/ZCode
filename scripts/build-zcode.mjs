@@ -25,6 +25,7 @@ const usage = `Usage:
 
 Options:
   --skip-build        Reuse existing web/server/agent build outputs.
+  --web-only          Stage the Web runtime without the standalone TUI or archive.
   --version <text>    Release version. Defaults to root package.json version.
   --out-dir <path>    Output directory. Defaults to dist/zcode.
   --base-url <url>    Default install.sh download base URL.
@@ -54,6 +55,7 @@ function parseArgs(argv) {
     help: false,
     outDir: defaultOutDir,
     skipBuild: false,
+    webOnly: false,
     version: undefined,
   };
 
@@ -64,6 +66,10 @@ function parseArgs(argv) {
     }
     if (arg === "--help" || arg === "-h") {
       options.help = true;
+      continue;
+    }
+    if (arg === "--web-only") {
+      options.webOnly = true;
       continue;
     }
     if (arg === "--skip-build") {
@@ -154,7 +160,7 @@ async function buildOutputs(skipBuild) {
   run("pnpm", ["--filter", "@zcode/web", "build"]);
 }
 
-async function stageZCodePackage({ packageRoot, version }) {
+async function stageZCodePackage({ packageRoot, version, webOnly }) {
   const webDist = resolve(root, "packages", "web", "dist");
   const serverDist = resolve(root, "packages", "server", "dist");
   const agentBundle = resolve(root, "apps", "zcode-cli", "packages", "cli", "dist", "zcode.cjs");
@@ -192,7 +198,7 @@ async function stageZCodePackage({ packageRoot, version }) {
   );
   await chmod(resolve(packageRoot, "agent", "zcode.cjs"), 0o755);
 
-  await stageTuiRuntime(packageRoot);
+  if (!webOnly) await stageTuiRuntime(packageRoot);
   await copyRuntimeNodeModules(packageRoot);
   await patchNodePtyPrebuilds(packageRoot);
 
@@ -261,7 +267,12 @@ async function main() {
   await stageZCodePackage({
     packageRoot,
     version,
+    webOnly: options.webOnly,
   });
+  if (options.webOnly) {
+    console.log(`[zcode] Web runtime directory: ${packageRoot}`);
+    return;
+  }
   const tarball = await createTarball({
     packageParent,
     releaseDir,

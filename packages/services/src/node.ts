@@ -3630,6 +3630,8 @@ export async function createServerHostServices(options: {
   sourceServerId: string;
   zcodeBuiltinProviderConfigFilePath: string;
   providerProvisioningTargetEnabled?: boolean;
+  /** Dedicated VOS tenant HTTP runtimes own their isolated data as local projects. */
+  dedicatedLocalProjects?: boolean;
   credentialCipherProvider?: CredentialCipher;
   /** 正在进行的受管 worktree 操作（docs/git/worktree.md §6.4）：Core 列入运行中任务清单。 */
   worktreeActivityReporter?: NonNullable<
@@ -3640,7 +3642,7 @@ export async function createServerHostServices(options: {
   const credentialCipherProvider =
     options.credentialCipherProvider ??
     (await createServerCredentialCipher({ filePath: getCredentialsFilePath() }));
-  const projectStorageHostId = remoteHostIdFromWorkspaceIdentity(
+  const projectStorageHostId = options.dedicatedLocalProjects ? "local" : remoteHostIdFromWorkspaceIdentity(
     buildServerRemoteWorkspaceIdentity({ serverId: options.sourceServerId, workspacePath: "/" }),
   );
   if (!projectStorageHostId) throw new Error("Invalid Source Server storage identity");

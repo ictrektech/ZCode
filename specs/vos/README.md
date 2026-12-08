@@ -1,0 +1,51 @@
+# ZCode on VOS
+
+The VOS entry point is `/app/com.ictrek.zcode/`. VOS signs the browser in via the
+iframe OAuth2 bridge. The gateway verifies the token with VOS and uses the verified
+subject to select the workspace process. Each account has a separate OS identity,
+workspace, settings and plugin state under `VOS_APP_STORAGE_PATH`. Restart and
+upgrade reuse that storage. Project removal is explicit and applies only to the
+signed-in user's project.
+
+```mermaid
+sequenceDiagram
+    participant Browser
+    participant VOS
+    participant Gateway
+    participant ZCode
+    participant Scheduler as V-Scheduler
+    Browser->>VOS: Authorize with PKCE
+    VOS-->>Browser: Application access token
+    Browser->>Gateway: Exchange for browser session
+    Gateway->>VOS: Verify identity
+    Gateway->>ZCode: Start or reuse isolated account runtime
+    ZCode->>Gateway: Discover models or run inference
+    Gateway->>Scheduler: Forward with the same user's VOS token
+```
+
+The gateway owns the browser session and VOS credential. The ZCode runtime owns
+projects, tasks and providers. It receives an inference-only local capability;
+the VOS token stays out of settings, plugin environments and tools. Scheduler model
+IDs are the qualified IDs from the account's catalog. Existing custom providers
+remain available. Official login remains optional for features that use official
+services.
+
+The language setting defaults to Follow VOS, using the initial bridge locale and
+subsequent locale events. Users can choose a fixed ZCode language. Explicit
+language choices are saved by ZCode's settings service.
+
+Release acceptance covers both Linux architectures, two VOS accounts with
+different model access, actual conversation using the selected model, adding a
+custom provider, live locale switching and fixed language, project persistence and
+cleanup, bundled plugin readiness, an Office plugin installation and operation,
+and a VOS app skill call. Release tags follow `4.2.0-vos.01`, increment through
+`.99`, and reset to `.01` for a different upstream version. GitHub Actions packages
+the two images selected from the canonical Feishu release table.
+
+The VOS account menu opens the existing ZCode IM configuration. Feishu, Lark,
+Telegram and Weixin use their upstream outbound transports and existing bind
+and workspace permissions. They do not need an inbound webhook on VOS.
+Provider credentials and bot state remain in the tenant data directory.
+A bot using a Scheduler model needs a valid VOS session. A third-party model
+uses its configured provider credentials. The workspace process starts when
+its owner opens ZCode and survives closing the tab until the app restarts.

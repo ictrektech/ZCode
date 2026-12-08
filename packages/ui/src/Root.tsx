@@ -221,6 +221,7 @@ function RootInner({
   supportsSettings = true,
   allowOpenWorkspace = true,
   preferDirectoryBrowser,
+  optionalOfficialLogin = false,
   supportsEmbeddedBrowser: explicitSupportsEmbeddedBrowser,
   allowRemoteWorkspace = true,
   webRemoteControlWorkspaceSwitcher,
@@ -299,7 +300,7 @@ function RootInner({
   });
   const [welcomeScreenOpenReason, setWelcomeScreenOpenReason] =
     useState<WelcomeScreenOpenReason | null>(() =>
-      consumeZcodeJwtInvalidRestartMarker() ? "session-expired" : null,
+      consumeZcodeJwtInvalidRestartMarker() && !optionalOfficialLogin ? "session-expired" : null,
     );
   const [providerFamilyDomainMigrationComplete, setProviderFamilyDomainMigrationComplete] =
     useState(false);
@@ -598,7 +599,7 @@ function RootInner({
   });
   const isWebRemoteControlRoot = Boolean(webRemoteControlWorkspaceSwitcher);
   const providerAvailabilityLoginEntryGuardEnabled =
-    shouldEnableProviderAvailabilityLoginEntryGuard({
+    !optionalOfficialLogin && shouldEnableProviderAvailabilityLoginEntryGuard({
       isWebRemoteControlRoot,
     });
   const { startupCheckCompleted: providerAvailabilityStartupCheckCompleted } =
@@ -626,7 +627,7 @@ function RootInner({
         });
       },
     });
-  const isResolvingProviderStartupState = shouldResolveProviderStartupState({
+  const isResolvingProviderStartupState = !optionalOfficialLogin && shouldResolveProviderStartupState({
     isWebRemoteControlRoot,
     providerStartupSyncPending,
     providerAvailabilityStartupCheckCompleted,
@@ -697,8 +698,8 @@ function RootInner({
   // 桌面端退出流程露出登录入口前到 App 重启为 true；期间只渲染启动画面，不暴露登录入口。
   const [isLogoutRelaunchPending, setIsLogoutRelaunchPending] = useState(false);
   const handleReauthenticationRequired = useCallback(() => {
-    setWelcomeScreenOpenReason("session-expired");
-  }, []);
+    if (!optionalOfficialLogin) setWelcomeScreenOpenReason("session-expired");
+  }, [optionalOfficialLogin]);
   const {
     setWorkspaceActionError,
     startDraftInWorkspace,
@@ -732,7 +733,7 @@ function RootInner({
     setOAuthError,
     setUser,
     onProviderFamilyDomainClearedAfterLogout: () => {
-      setWelcomeScreenOpenReason("logout-provider-required");
+      if (!optionalOfficialLogin) setWelcomeScreenOpenReason("logout-provider-required");
     },
     setLogoutRelaunchPending: setIsLogoutRelaunchPending,
     userId: user?.id,
@@ -1264,10 +1265,15 @@ function RootInner({
     if (!loginEntryRequest) {
       return;
     }
+    if (optionalOfficialLogin) {
+      setPendingSettingsSectionIntent("modelProvider");
+      tabStoreApi.getState().openSettingsTab();
+      return;
+    }
     // 登录入口已从模态弹窗收敛为 WelcomeScreen。
     // provider 连接请求仍要先退出首次启动引导语义，避免连接完成后误创建默认 workspace。
     setWelcomeScreenOpenReason("provider-request");
-  }, [loginEntryRequest]);
+  }, [loginEntryRequest, optionalOfficialLogin, tabStoreApi]);
 
   // 登录入口不依赖会话；保持引用稳定，避免草稿更新穿透侧栏 memo。
   const handleOpenLoginEntry = useCallback(() => {

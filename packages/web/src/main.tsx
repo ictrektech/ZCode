@@ -11,6 +11,7 @@ import { createWebPlatform } from "#src/platform/index.js";
 import { mobilePluginDiscoveryTelemetrySchema } from "@zcode/shared";
 import {
   sessionCreateTelemetrySchema,
+  resolveLocaleFromLanguageTag,
   WEB_REMOTE_CONTROL_WORKSPACE_RECONNECT_TIMEOUT_MS,
   createWebRemoteControlConnectionRecoveryTimeoutFailure,
   resolveWebRemoteControlRelayWsUrl,
@@ -444,23 +445,52 @@ function toWebRemoteControlFailure(
   return { reason, message };
 }
 
+const vosBase = import.meta.env.VITE_VOS_APP_BASE;
+type VosWebBridge = Window & {
+  zcodeVosReady?: Promise<void>;
+  vos_platform?: {
+    platform?: { getLocale?: () => Promise<{ locale?: string }> };
+    getLocale?: () => Promise<{ locale?: string }>;
+    getState?: () => Promise<{ locale?: string }>;
+    broadcast?: { on?: (event: "locale-change", listener: (data: { locale: string }) => void) => () => void };
+  };
+};
+
+async function readVosLocale() {
+  const bridge = (window as VosWebBridge).vos_platform;
+  try {
+    const result = await (bridge?.getState?.() ?? bridge?.platform?.getLocale?.() ?? bridge?.getLocale?.());
+    return resolveLocaleFromLanguageTag(result?.locale ?? navigator.language);
+  } catch {
+    return resolveLocaleFromLanguageTag(navigator.language);
+  }
+}
+
+function watchVosLocale(listener: (locale: ReturnType<typeof resolveLocaleFromLanguageTag>) => void) {
+  return (window as VosWebBridge).vos_platform?.broadcast?.on?.(
+    "locale-change",
+    ({ locale }) => listener(resolveLocaleFromLanguageTag(locale)),
+  );
+}
+
 function resolveDefaultWsOrigin(): string {
   return `${window.location.protocol === "https:" ? "wss:" : "ws:"}//${window.location.host}`;
 }
 
 async function resolveWebBootstrap(): Promise<WebBootstrapResult> {
   const params = new URLSearchParams(window.location.search);
-  const remoteId = params.get("remote");
+  const remoteId = vosBase ? null : params.get("remote");
+  const base = vosBase || "/";
   const wsUrl = remoteId
     ? `${resolveDefaultWsOrigin()}/ws/remote/${remoteId}`
-    : `${resolveDefaultWsOrigin()}/ws`;
+    : `${resolveDefaultWsOrigin()}${base}ws`;
 
   if (remoteId) {
     return { wsUrl };
   }
 
   try {
-    const response = await fetch("/api/server-info", {
+    const response = await fetch(`${base}api/server-info`, {
       cache: "no-store",
     });
     if (!response.ok) {
@@ -471,6 +501,7 @@ async function resolveWebBootstrap(): Promise<WebBootstrapResult> {
     return {
       wsUrl,
       ...(workspace?.path ? { initialWorkspaceAbsPath: workspace.path } : {}),
+      ...(vosBase ? { allowOpenWorkspace: true, restoreSession: true } : {}),
       ...(workspace?.workspaceIdentity
         ? { initialWorkspaceIdentity: workspace.workspaceIdentity }
         : {}),
@@ -481,6 +512,8 @@ async function resolveWebBootstrap(): Promise<WebBootstrapResult> {
 }
 
 function isWebRemoteControlRoute(): boolean {
+  // VOS 的 Vite base 是工作区入口，不能套用发行站的远控路径推断。
+  if (vosBase) return false;
   return (
     matchesWebRemoteControlRoutePath(window.location.pathname, "/remote/v4") ||
     matchesWebRemoteControlRoutePath(
@@ -1851,6 +1884,11 @@ async function bootstrapWebApp() {
 
   let bootstrap: WebBootstrapResult;
   try {
+    if (vosBase) {
+      const ready = (window as VosWebBridge).zcodeVosReady;
+      if (!ready) throw new Error("Open ZCode from VOS / 请从 VOS 打开 ZCode");
+      await ready;
+    }
     bootstrap = await resolveWebBootstrap();
   } catch (error) {
     renderWebRemoteControlFailure(
@@ -1876,10 +1914,16 @@ async function bootstrapWebApp() {
         <ZCodeIntlProvider
           settingService={services.settingService}
           broadcastService={services.broadcastService}
+          {...(vosBase ? {
+            systemLocaleSource: "vos",
+            resolveSystemLocale: readVosLocale,
+            watchSystemLocale: watchVosLocale,
+          } : {})}
         >
           <Root
             services={services}
             platform={platform}
+            optionalOfficialLogin={Boolean(vosBase)}
             initialWorkspaceAbsPath={bootstrap.initialWorkspaceAbsPath}
             initialWorkspaceIdentity={bootstrap.initialWorkspaceIdentity}
             initialTaskId={bootstrap.initialTaskId}

@@ -86,10 +86,12 @@ export function BotsDialog({
   open,
   onOpenChange,
   entryProvider,
+  allowedProviders,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   entryProvider?: BotProvider | null;
+  allowedProviders?: readonly BotProvider[];
 }) {
   const { intl } = useZCodeIntl();
   const platform = usePlatform();
@@ -1206,7 +1208,10 @@ export function BotsDialog({
                   </p>
                 </div>
                 <div className="grid gap-3 md:grid-cols-2">
-                  {BOT_PROVIDERS.filter((provider) => provider.id !== "webhook").map((provider) => {
+                  {BOT_PROVIDERS.filter((provider) =>
+                    provider.id !== "webhook" &&
+                    (!allowedProviders || allowedProviders.some((id) => id === provider.id)),
+                  ).map((provider) => {
                     const implemented = provider.implemented;
                     const isCreatingThisProvider = creatingProvider === provider.id;
                     const isCreatingAnyProvider = creatingProvider !== null || recoveringStorage;

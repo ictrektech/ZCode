@@ -1,0 +1,39 @@
+x-zcode: &zcode
+  init: true
+  cap_add: [SYS_ADMIN, NET_ADMIN]
+  security_opt: [seccomp:unconfined, apparmor:unconfined]
+  volumes:
+    - ${VOS_APP_STORAGE_PATH}/data:/data
+  networks:
+    vos_default:
+      aliases: [zcode]
+  labels:
+    - traefik.enable=true
+    - traefik.docker.network=vos_default
+    - traefik.http.routers.zcode.entrypoints=web,web-internal
+    - 'traefik.http.routers.zcode.rule=PathPrefix(`/app/com.ictrek.zcode/`)'
+    - traefik.http.services.zcode.loadbalancer.server.port=8080
+    - traefik.http.routers.zcode.service=zcode
+    - traefik.http.routers.zcode-entry.entrypoints=web,web-internal
+    - 'traefik.http.routers.zcode-entry.rule=Path(`/app/com.ictrek.zcode/`) && HeaderRegexp(`Sec-Fetch-Dest`, `^document$`)'
+    - traefik.http.routers.zcode-entry.service=zcode
+    - traefik.http.routers.zcode-entry.middlewares=zcode-entry
+    - 'traefik.http.middlewares.zcode-entry.redirectregex.regex=^https?://[^/]+/app/com.ictrek.zcode/.*$'
+    - 'traefik.http.middlewares.zcode-entry.redirectregex.replacement=${ROUTER_HASH_PATH}'
+  healthcheck:
+    test: [CMD, curl, -fsS, 'http://127.0.0.1:8080/app/com.ictrek.zcode/_vos/health']
+    interval: 30s
+    timeout: 5s
+    retries: 3
+services:
+  zcode-amd:
+    <<: *zcode
+    profiles: [amd-cpu]
+    image: ${ZCODE_AMD_IMAGE}
+  zcode-arm:
+    <<: *zcode
+    profiles: [arm-cpu]
+    image: ${ZCODE_ARM_IMAGE}
+networks:
+  vos_default:
+    external: true

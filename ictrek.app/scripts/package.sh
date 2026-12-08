@@ -1,0 +1,65 @@
+#!/usr/bin/env bash
+set -euo pipefail
+root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+version="${PACKAGE_VERSION:?Set PACKAGE_VERSION from the VOS release tag}"
+[[ "$version" == "$(cat "$root/VERSION")" ]]
+[[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+-vos\.(0[1-9]|[1-9][0-9])$ ]]
+
+mkdir -p "$root/dist"
+stage="$(mktemp -d "$root/dist/.staging.XXXXXX")"
+trap 'rm -rf "$stage"' EXIT
+for target in amd arm; do
+  image="$(python3 "$root/scripts/release_images.py" read "$target" "$version")"
+  printf 'ZCODE_%s_IMAGE=%s\n' "$(printf '%s' "$target" | tr '[:lower:]' '[:upper:]')" "$image" >> "$stage/.env"
+  printf '%s\n' "$image"
+done
+for file in manifest.yml docker-compose.yml configs.yml routers.yml README.zh-CN.md README.en.md; do
+  sed "s/__APP_VERSION__/$version/g" "$root/src/$file" > "$stage/$file"
+done
+cp "$root/src/icon.png" "$stage/icon.png"
+python3 "$root/scripts/resolve_dependencies.py" "$stage/manifest.yml" --repositories "$root/dependency-releases.json"
+python3 - "$stage" "$version" <<'PY'
+import re
+import sys
+from pathlib import Path
+
+import yaml
+
+root, version = Path(sys.argv[1]), sys.argv[2]
+expected = {".env", "manifest.yml", "docker-compose.yml", "configs.yml", "routers.yml",
+            "README.zh-CN.md", "README.en.md", "icon.png"}
+assert {file.name for file in root.iterdir()} == expected
+images = dict(line.split("=", 1) for line in (root / ".env").read_text().splitlines())
+compose_path = root / "docker-compose.yml"
+compose_text = re.sub(r"\$\{(ZCODE_[A-Z]+_IMAGE)\}", lambda match: images[match[1]], compose_path.read_text())
+compose_path.write_text(compose_text)
+for name in expected - {"icon.png"}:
+    assert "__APP_VERSION__" not in (root / name).read_text(), name
+assert not re.search(r"\$\{[^}]+_IMAGE\}", compose_text)
+compose = yaml.safe_load(compose_text)
+assert compose["networks"]["vos_default"]["external"] is True
+manifest = yaml.safe_load((root / "manifest.yml").read_text())
+assert manifest["version"] == version
+profiles = {profile["name"] for profile in manifest["profiles"]}
+assert profiles == {"amd-cpu", "arm-cpu"}
+assert {p for svc in compose["services"].values() for p in svc["profiles"]} == profiles
+for target in ("amd", "arm"):
+    service = compose["services"][f"zcode-{target}"]
+    assert service["profiles"] == [f"{target}-cpu"]
+    assert re.fullmatch(r"[a-z0-9.-]+\.[a-z]+/[^:]+:[\w.-]+", service["image"])
+    assert service["image"] == images[f"ZCODE_{target.upper()}_IMAGE"]
+    assert "zcode" in service["networks"]["vos_default"]["aliases"]
+routers = yaml.safe_load((root / "routers.yml").read_text())["routers"]
+assert len(routers) == 1
+page = routers[0]
+assert (page["kind"], page["id"]) == ("page", "zcode")
+assert page["iframe-src"] == f"/app/com.ictrek.zcode/?v={version}"
+assert page["entry-point"] is True and page["embed"] is True
+assert yaml.safe_load((root / "configs.yml").read_text()) == []
+PY
+tar -czf "$stage/app.tar.gz" -C "$stage" .env manifest.yml docker-compose.yml configs.yml routers.yml README.zh-CN.md README.en.md icon.png
+package="$root/dist/zcode_${version}_pull.tar"
+tar -cf "$stage/package.tar" -C "$stage" app.tar.gz
+[[ "$(tar -tf "$stage/package.tar")" == app.tar.gz ]]
+mv "$stage/package.tar" "$package"
+printf '%s\n' "$package"

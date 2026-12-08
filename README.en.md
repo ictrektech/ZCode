@@ -13,6 +13,16 @@
 
 ZCode is an AI coding workspace with desktop, browser, and terminal interfaces. This repository contains the clients, backend services, shared UI, and Agent CLI and runtime source code.
 
+## Running on VOS
+
+Install **zcode** from the VOS App Store and select the AMD64 or ARM64 profile.
+Open it from the App Drawer to use the current account's V-Scheduler models.
+You can also add third-party providers in Settings. The account menu includes
+**VOS Guide and API** and **Manage Bots**. Projects and settings use the
+application storage selected at installation.
+
+See the [VOS release instructions](ictrek.app/README.md) for building and releasing.
+
 ## Updates
 
 - **2026-12-07**: Updated to ZCode v4.2.0.
