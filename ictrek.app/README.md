@@ -22,7 +22,7 @@ same approach of applying the current user's credential at the gateway.
    ./build_image.sh --target arm --sheet ARM_without_cuda --version 4.2.0-vos.01 --local-only
    ```
 
-3. Run on each matching host without `--local-only` to publish the tested
+3. Run on each matching host with `--publish-existing` to publish the tested
    image and register its tag in the canonical Feishu sheet. The host needs
    SWR write access and a write-capable `~/.feishu.json`.
 4. Run `ictrek.app/scripts/update_version.sh` from the clean checkout. It

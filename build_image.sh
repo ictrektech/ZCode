@@ -2,14 +2,14 @@
 set -euo pipefail
 
 if [[ $# -lt 6 || $# -gt 7 || $1 != --target || $3 != --sheet || $5 != --version ]]; then
-  echo "Usage: $0 --target amd|arm --sheet SHEET --version X.Y.Z-vos.NN [--local-only]" >&2
+  echo "Usage: $0 --target amd|arm --sheet SHEET --version X.Y.Z-vos.NN [--local-only|--publish-existing]" >&2
   exit 2
 fi
 target="$2"
 sheet="$4"
 version="$6"
 mode="${7:-}"
-[[ -z "$mode" || "$mode" == --local-only ]]
+[[ -z "$mode" || "$mode" == --local-only || "$mode" == --publish-existing ]]
 case "$target:$sheet:$(uname -m)" in
   amd:AMD_with_cuda:x86_64) platform=linux/amd64 ;;
   arm:ARM_without_cuda:aarch64|arm:ARM_without_cuda:arm64) platform=linux/arm64 ;;
@@ -24,9 +24,14 @@ if [[ "$mode" != --local-only && ! -r "${FEISHU_CONFIG_FILE:-$HOME/.feishu.json}
   echo "Missing write-capable Feishu configuration" >&2
   exit 1
 fi
-docker buildx build --platform "$platform" --load --provenance=false --sbom=false \
-  --build-arg "NPM_REGISTRY=${NPM_REGISTRY:-https://registry.npmjs.org}" \
-  -f "$root/ictrek.app/Dockerfile" -t "$image" "$root"
+if [[ "$mode" == --publish-existing ]]; then
+  actual="$(docker image inspect --format '{{.Os}}/{{.Architecture}}' "$image")"
+  [[ "$actual" == "$platform" ]] || { echo "Tested image does not match $platform" >&2; exit 1; }
+else
+  docker buildx build --platform "$platform" --load --provenance=false --sbom=false \
+    --build-arg "NPM_REGISTRY=${NPM_REGISTRY:-https://registry.npmjs.org}" \
+    -f "$root/ictrek.app/Dockerfile" -t "$image" "$root"
+fi
 if [[ "$mode" != --local-only ]]; then
   docker push "$image"
   docker manifest inspect "$image" >/dev/null
