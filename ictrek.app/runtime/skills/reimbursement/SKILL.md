@@ -1,6 +1,6 @@
 ---
 name: reimbursement
-description: Fill the company expense reimbursement workbook from invoices, receipts, and supporting documents on VOS. 用户提到费用报销、報銷、报销单、发票或行程单时使用。
+description: Fill the company expense reimbursement workbook from invoices, receipts, and supporting documents on VOS. 用户从 @ 选择报销、在微信用 /报销 或说「我要报销」，以及提交报销票据或确认出单时使用。
 ---
 
 # Expense reimbursement · 费用报销
@@ -12,7 +12,16 @@ and workbooks stay under that project's `reimbursements/`.
 python3 /usr/local/lib/zcode/vos-skills/reimbursement/scripts/reimbursement.py <command>
 ```
 
-1. Run `status` first. Reuse a matching open report, or run
+1. Start when the user selects this skill or says “我要报销”. Accept the
+   applicant, department, category and files in any order. The user may omit
+   the advance when it is zero. Use the current task for the entire report.
+   Web users can attach the whole batch in the first message with the skill
+   selected. Begin review after processing that batch unless they say more
+   files are coming. Weixin files may arrive as
+   separate messages. Acknowledge each batch and wait for “发完了” / “All files sent” to review the
+   complete batch. The expected count is optional and helps identify missing
+   files. Apply the saved OCR preference without asking the user to name an
+   OCR model each time. Then run `status` first. Reuse a matching open report, or run
    `init --applicant "<name>"` and retain the returned ID. Pass `--app <id>`
    to subsequent commands. Department and category default to the user's
    settings, then to the most recent report. Leave missing values pending.
@@ -56,16 +65,21 @@ python3 /usr/local/lib/zcode/vos-skills/reimbursement/scripts/reimbursement.py <
    upload omits files. When the user has finished sending documents, use
    `subjects` and fill expense subjects that are clear from the invoice and
    stated purpose. Summarize the selections and ask once about unresolved
-   fields, including genuinely ambiguous subjects. Save corrections using
+   fields, including genuinely ambiguous subjects. In the review, list received
+   originals, invoice and supporting-document counts, invoice totals, suggested
+   subjects, and anything still missing or unrecognized. Save corrections with
    `update --app <id> --header department=<value>` or
-   `update --app <id> --row <number> --field subject=<value>`. Run
-   `fill --app <id>` and report validation errors using the CLI response.
-4. Share the exact XLSX path returned by `fill` as a clickable workspace
-   file link. When a ZIP is requested, put it under the same report's `out/`
-   directory and link it too. Include the latest workbook and the original
-   files from that report. On ZCode Weixin versions with native file delivery,
-   the bot uses these two Markdown links to send actual file messages after
-   the turn. Do not describe a workspace path as a Weixin download URL or
+   `update --app <id> --row <number> --field subject=<value>`.
+   Wait for the user's explicit confirmation after presenting the review.
+   “发完了” means intake is complete. “确认出单” / “Confirm export” authorizes export after review.
+   If a correction changes the reviewed result, show the revised result before exporting.
+4. After confirmation run `fill --app <id> --package`. Share the returned
+   `path` and `zip_path` as clickable workspace file links. The ZIP includes
+   the same company workbook and only the originals admitted to this report.
+   An explicit request for XLSX alone can use `fill --app <id>` instead.
+   In a bound Weixin private chat, ZCode uses the two workspace links to
+   deliver native file cards after the turn. The same short confirmation is
+   sufficient. Do not describe a workspace path as a Weixin download URL or
    claim the files were sent from the assistant reply. The form leaves approvals
    and signatures blank. To change
    amounts, update the report and regenerate the workbook so the uppercase

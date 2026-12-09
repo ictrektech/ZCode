@@ -89,14 +89,26 @@ contracts remain the same.
 
 The bundled `reimbursement` skill runs in the current ZCode project. Its CLI
 owns the reports under `reimbursements/` and reuses existing report manifests
-and account recognition settings. Open a report, add invoice fields or
-supporting attachments, confirm the unresolved fields, then export the
-three-sheet company workbook. Keep approvals and signatures blank. Show the
-generated file in the project, with V-Office editing available on request.
+and account recognition settings. In the composer, typing `@报销` or
+`@reimbursement` offers the enabled reimbursement skill. Selecting it
+inserts the existing canonical skill mention. In a bound VOS Weixin private
+chat, `/报销` (also `/reimburse`) opens or resumes the same workflow in
+the current task and accepts the key information after the command.
+
+Users provide the applicant, department, category, and source files. An
+explicit advance is optional and defaults to zero. When the upload is
+complete, show the intake count, invoice rows, supporting documents,
+suggested expense subjects, total, and unresolved questions together.
+Only export after the user reviews the summary and confirms. Use
+`fill --package` to produce the company XLSX and a ZIP of that workbook and
+the current report's source files. The CLI keeps the report lock through
+packaging and only publishes the export record after both artifacts exist.
+Existing callers of `fill` still get the workbook alone. Keep approvals and
+signatures blank. V-Office editing is available on request.
 
 ```text
-Conversation → reimbursement CLI → project report → validated XLSX
-                        └── existing account gateway → V-Lens, when selected
+@ report skill or Weixin /报销 → current project report → review → XLSX + originals ZIP
+                                       └── account gateway → configured OCR
 ```
 
 The model reads invoices by default. For PDF invoices, try the text layer and
@@ -118,7 +130,9 @@ and report storage contracts unchanged.
 Acceptance covers a synthetic invoice plus an attachment, rejection of
 inconsistent fields and cross-report duplicates, archive and re-add, and
 export with the form sheet active and the original formulas preserved apart
-from the static uppercase amount.
+from the static uppercase amount. Also cover the `@报销` mention, the Weixin
+short command with user details and attachments, confirmation before export,
+and byte-for-byte preservation of the source files in the ZIP.
 
 In a VOS Weixin private chat, a completed reimbursement turn can deliver up
 to two linked XLSX or ZIP files, each at most 10 MiB, as native file messages.

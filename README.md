@@ -24,7 +24,7 @@ ZCode 是 AI 编程工作台，提供桌面应用、浏览器界面和终端 Age
 
 VOS 系统管理员可从输入框的「权限 → VOS 运维」或「模型连接 → VOS 运维」为当前会话授权，由 Agent 诊断并提交提议，在面板中确认修复。AI 相册自动授权不可用时，可通过「模型连接 → 连接 AI 相册」保存当前账户的相册 API Key。
 
-在「模型连接 → Gitea 与 GARM」查看当前账户可访问的 Actions 和 runner 状态。使用 `vos-gitea` MCP 或在会话中调用本地应用；在会话中说「我要报销」并上传票据，确认后可按公司模板生成 XLSX，也可选择 V-Lens 本地识别。可在会话中指定 V-Scheduler Auto OCR，使用管理员配置的 OCR 候选。参见[报销使用与命令接口](ictrek.app/runtime/README.zh-CN.md#报销单与-v-lens)。机器人渠道配置在「管理机器人」。微信私聊可直接接收报销 XLSX 和 ZIP 文件消息。
+在「模型连接 → Gitea 与 GARM」查看当前账户可访问的 Actions 和 runner 状态。使用 `vos-gitea` MCP 或在会话中调用本地应用；在输入框用 `@报销` 选择技能，提交信息和票据，核对后回复「确认出单」，会生成公司模板 XLSX 和原件 ZIP，也可选择 V-Lens 本地识别。可在会话中指定 V-Scheduler Auto OCR，使用管理员配置的 OCR 候选。参见[报销使用与命令接口](ictrek.app/runtime/README.zh-CN.md#报销单与-v-lens)。机器人渠道配置在「管理机器人」。微信私聊可直接接收报销 XLSX 和 ZIP 文件消息。
 
 在 VOS 的 HTTPS 界面可使用会话输入框的麦克风，通过麦克风旁的「语音识别模型」菜单选择当前账户在 V-Scheduler 已授权的语音转写模型。也可用内置技能转写音频文件。
 

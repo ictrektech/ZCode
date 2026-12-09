@@ -22,6 +22,7 @@ import tempfile
 import urllib.error
 import urllib.parse
 import urllib.request
+import zipfile
 from decimal import Decimal, InvalidOperation
 from pathlib import Path
 
@@ -656,6 +657,27 @@ def cmd_show(args) -> dict:
     return {"ok": True, "manifest": _load(_resolve_app(args.app))}
 
 
+def _pack_report(app_dir: Path, output: Path, archive: Path, materials: list[dict]) -> None:
+    originals = app_dir.resolve() / "materials"
+    sources = []
+    for index, material in enumerate(materials, 1):
+        source = (app_dir / material["file"]).resolve()
+        if not source.is_relative_to(originals) or not source.is_file():
+            raise WorkflowError("package-material-missing", "有原件缺失或不在本报销单中，请补齐后重新出单")
+        name = re.sub(r"^[0-9a-f]{16}_", "", source.name)
+        sources.append((source, f"{index:02d}_{_sanitize(name)}"))
+    handle, temp = tempfile.mkstemp(dir=archive.parent, prefix=f".{archive.name}.", suffix=".tmp")
+    os.close(handle)
+    try:
+        with zipfile.ZipFile(temp, "w", compression=zipfile.ZIP_DEFLATED) as bundle:
+            bundle.write(output, output.name)
+            for source, name in sources:
+                bundle.write(source, name)
+        os.replace(temp, archive)
+    finally:
+        Path(temp).unlink(missing_ok=True)
+
+
 def cmd_fill(args) -> dict:
     app_dir = _resolve_app(args.app)
     with _Lock(app_dir):
@@ -679,21 +701,37 @@ def cmd_fill(args) -> dict:
         input_path = app_dir / "input.json"
         _atomic(input_path, json.dumps(payload, ensure_ascii=False, indent=2) + "\n")
         output = app_dir / "out" / f"{_sanitize(payload['applicant'])}_{_sanitize(payload['category'])}_{dt.date.today():%Y%m%d}_费用报销单.xlsx"
-        if output.exists():
-            stem, suffix = output.stem, output.suffix
-            version = 2
-            while output.exists():
-                output = app_dir / "out" / f"{stem}_v{version}{suffix}"
-                version += 1
+        package = getattr(args, "package", False)
+        archive = output.with_name(f"{output.stem}_含原件.zip")
+        stem, suffix = output.stem, output.suffix
+        version = 2
+        while output.exists() or (package and archive.exists()):
+            output = app_dir / "out" / f"{stem}_v{version}{suffix}"
+            archive = output.with_name(f"{output.stem}_含原件.zip")
+            version += 1
         try:
             receipt = fill_form.fill(input_path, output, TEMPLATE)
         except fill_form.FormError as error:
             raise WorkflowError(error.code, error.message) from error
         manifest["status"] = "filled"
         manifest["form"]["pages"] = pages
-        manifest["exports"].append({"path": str(output.relative_to(app_dir)), "created_at": _now(), "sha256": _sha256(output)})
-        _save(app_dir, manifest)
-        return {"ok": True, "app": manifest["id"], "path": str(output), "receipt": receipt}
+        record = {"path": str(output.relative_to(app_dir)), "created_at": _now(), "sha256": _sha256(output)}
+        manifest["exports"].append(record)
+        result = {"ok": True, "app": manifest["id"], "path": str(output), "receipt": receipt}
+        if not package:
+            _save(app_dir, manifest)
+            return result
+        try:
+            _pack_report(app_dir, output, archive, manifest["materials"])
+            record["zip_path"] = str(archive.relative_to(app_dir))
+            _save(app_dir, manifest)
+        except (OSError, WorkflowError) as error:
+            output.unlink(missing_ok=True)
+            archive.unlink(missing_ok=True)
+            if isinstance(error, WorkflowError):
+                raise
+            raise WorkflowError("package-failed", "打包失败，请检查项目存储后重新出单") from error
+        return {**result, "zip_path": str(archive)}
 
 
 def cmd_config(args) -> dict:
@@ -851,6 +889,7 @@ def main(argv: list[str] | None = None) -> int:
 
     fill = sub.add_parser("fill")
     fill.add_argument("--app")
+    fill.add_argument("--package", action="store_true", help="同时生成包含报销表和本单原件的 ZIP")
     fill.set_defaults(handler=cmd_fill)
 
     args = parser.parse_args(argv)

@@ -93,6 +93,31 @@ describe("chat input mention navigation", () => {
     );
   });
 
+  it("selects the reimbursement skill by its Chinese @ alias", async () => {
+    await waitForDefaultWorkspaceReady(30000);
+    const directory = join(DEFAULT_WORKSPACE, ".zcode", "skills", "reimbursement");
+    await mkdir(directory, { recursive: true });
+    try {
+      await writeFile(
+        join(directory, "SKILL.md"),
+        "---\nname: reimbursement\ndescription: Process expense reports.\n---\n",
+      );
+      await setInputValueByTestIdDom(TID_V4_COMPOSER_INPUT, "@报销", {
+        stabilizeLexicalCaretAtEnd: true,
+        timeout: 15000,
+      });
+      const row = await browser.$(`[data-testid="${TID_PROMPT_SUGGESTION_PANEL}"] [role="option"]`);
+      await row.waitForDisplayed({ timeout: 15000 });
+      await browser.keys("Enter");
+      await browser.waitUntil(
+        async () => (await getComposerText()).includes("[$reimbursement]("),
+        { timeout: 10000, timeoutMsg: "报销入口没有插入技能引用" },
+      );
+    } finally {
+      await rm(directory, { force: true, recursive: true });
+    }
+  });
+
   // 反馈 ZCT-2122356778527907840（3.18.2）：长列表用滚轮翻到中段后，后台任务状态变化触发候选刷新，
   // 列表被拉回开头。这里用真实 wheel 滚动，再走与后台任务变化相同的 state:projects 广播刷新候选。
   it("keeps the wheel scroll position when candidates refresh, and ArrowDown scrolls the selection into view", async () => {

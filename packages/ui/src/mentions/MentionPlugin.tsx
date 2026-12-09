@@ -185,10 +185,11 @@ export function MentionPlugin({
     sessionId ?? null,
     provider,
     deferredActiveQuery,
-    isOpen && isSkillTrigger,
+    isOpen && (isSkillTrigger || isContextTrigger),
     false,
     intl.formatMessage({ id: "chat.mention.skills.empty" }),
     intl.formatMessage({ id: "chat.mention.skills.title" }),
+    isContextTrigger,
   );
   const fileDefaultPreviewLimit = !hasActiveQuery
     ? MENTION_FILES_ONLY_DEFAULT_PREVIEW_LIMIT
@@ -303,6 +304,7 @@ export function MentionPlugin({
     // @ 的类别顺序与 $ 单分组保持原契约；# 的项目分组来自当前 Host 查询结果。
     // 插件分组只在 @ 面板，排在内置分组之后。
     return buildVisibleMentionGroups([
+      ...(activeTrigger?.trigger === "@" && skillsResult.items.length ? [groupsById.skills] : []),
       ...getMentionPanelGroupOrder(activeTrigger?.trigger).map((groupId) => groupsById[groupId]),
       ...(activeTrigger?.trigger === "@" ? extensionGroups : []),
     ]);

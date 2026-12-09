@@ -40,14 +40,23 @@ export function mapSkillsToMentionItemsForTest(
   return uniqueSkills.map((skill) => {
     const sourceLabel = resolveSkillSourceLabel(skill.scope, locale);
     const description = resolveSkillDisplayDescription(skill, locale);
+    const reimbursement = skill.name === "reimbursement";
     return {
       id: `skill:${skill.id}`,
       category: "skills",
-      label: skill.name,
+      label: reimbursement && locale?.startsWith("zh") ? "报销" : skill.name,
       description: description ? `${sourceLabel} · ${description}` : sourceLabel,
       value: skill.name,
       markdown: buildSkillMentionMarkdown(skill.name, skill.path),
-      keywords: [...new Set([skill.name, skill.description, description, skill.scope])],
+      keywords: [
+        ...new Set([
+          skill.name,
+          skill.description,
+          description,
+          skill.scope,
+          ...(reimbursement ? ["报销", "報銷", "expense report"] : []),
+        ]),
+      ],
       data: {
         path: skill.path,
         scope: skill.scope,
@@ -66,6 +75,7 @@ export function useSkillsMentionProvider(
   requireQuery: boolean,
   emptyText: string,
   title: string,
+  reimbursementOnly = false,
 ): MentionCategoryResult {
   const { locale } = useZCodeIntl();
   const { skills, loading, error } = useSkills({
@@ -78,10 +88,12 @@ export function useSkillsMentionProvider(
   const allItems = useMemo(
     () =>
       mapSkillsToMentionItemsForTest(
-        filterSkillsForProvider(skills, provider).filter((skill) => skill.enabled),
+        filterSkillsForProvider(skills, provider).filter(
+          (skill) => skill.enabled && (!reimbursementOnly || skill.name === "reimbursement"),
+        ),
         locale,
       ),
-    [locale, provider, skills],
+    [locale, provider, reimbursementOnly, skills],
   );
 
   const items = useMemo(

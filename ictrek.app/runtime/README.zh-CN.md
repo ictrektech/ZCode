@@ -180,7 +180,7 @@ HTTP 状态，错误标识为 `garm_identity_unavailable`、
 
 ### 报销单与 V-Lens
 
-在 VOS 打开 ZCode，进入要保存报销单的项目，在会话中说「我要报销」并上传发票 PDF、图片及附件。材料发完后说「发完了」，核对部门、类别、科目、附件页数和原借款。生成后可点开消息里的 XLSX 文件，也可在项目的 `reimbursements/` 中找到原件、申请记录和导出文件。模板最多 20 条明细，保留备用表、粘贴示例及审批签字空栏。改金额后请重新生成，以同步大写金额。如需在线编辑，可让 ZCode 把一份副本上传到 V-Office，再在「我的文档」打开。
+打开 ZCode，进入要保存报销单的项目。在输入框输入 `@报销` 并选择报销技能，附上发票和附件，填写报销人、部门、类别。有原借款时填写金额，默认 0 元。微信私聊可用 `/报销` 开始，在同一个聊天里发原件，发完说「发完了」。核对 ZCode 给出的收件数、金额、科目和待确认信息，确认无误后回复「确认出单」。ZCode 生成公司模板 XLSX 和含本批原件的 ZIP。网页从会话链接或「查看文件」下载，微信从文件卡片下载。模板最多 20 条明细，审批签字栏保留。需要在线编辑时，可让 ZCode 上传一份副本到 V-Office。
 
 默认用当前会话模型读取发票。PDF 优先读取文本层，再尝试铁路客票内嵌 XML。图片和扫描件需要支持读图的模型。可在会话中明确要求使用本地 OCR，这需要当前账户能访问 V-Lens 0.1.19 或更新版本。附件原样留存。票据缺字段时按错误提示补录，重复票据可在原申请继续处理。
 
@@ -195,6 +195,7 @@ HTTP 状态，错误标识为 `garm_identity_unavailable`、
 | `extract <PDF>` | 返回 `fields`。无可读铁路 XML 时返回 `no-embedded-xml`，可尝试渲染 PDF 或补录。 |
 | `add <文件> --fields '<JSON>'` | 也接受 `--fields-file <路径>`。发票必填 `invoice_number`（8 或 20 位数字）、`issue_date`（如 `2026-12-01`）和含税金额 `total_with_tax`（十进制元）；可填 `invoice_type`、`seller_name`、`item_name`、`amount`、`tax_amount`、`is_red`（布尔）。返回申请 ID `app`、材料 ID `material` 和明细数 `rows`；同一申请重复材料返回 `duplicate: true`。文件在其他申请中返回 `duplicate-in-other-app`。字段缺失、格式无效或金额不符时按错误提示更正。用 `--kind attachment` 仅存附件。 |
 | `subjects` | 返回模板允许的科目字符串数组 `subjects`。 |
+| `fill --app <ID> [--package]` | 确认后调用。默认只生成 XLSX。加 `--package` 同时生成含 XLSX 和本单原件的 ZIP，返回 `path` 和 `zip_path`。原件缺失返回 `package-material-missing`，存储写入失败返回 `package-failed`。修正后可在同一申请重试。 |
 | `discard --app <ID>` | 确认作废后执行。成功返回 `discarded`（申请 ID）及 `archive`（归档路径）。 |
 
 V-Scheduler 的 `model=auto` 使用管理员在「Auto 自动选型 → 推理能力 → 文字识别（OCR）」配置的名单。可勾选多个具体 OCR 模型，也可只勾选 `v-lens-auto`，由 V-Lens 选模型并按识别质量升级重试。V-Scheduler 0.0.177 与 V-Lens 0.1.21 或更新版本支持自动注册 `v-lens-auto`。直接指定这个 ID 可交给 V-Lens 级联，无需改 Scheduler 的 Auto 候选。V-Lens 发票详情也可选「Auto（本机）」后点「重新解析」。聊天模型单独设置。

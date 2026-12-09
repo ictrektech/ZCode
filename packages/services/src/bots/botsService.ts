@@ -9005,6 +9005,24 @@ export function createBotsService(
         if (message.elicitationResponse) {
           return handleStructuredElicitationResponse(message, message.elicitationResponse);
         }
+        // 报销短命令复用已授权的会话与附件入口，保留同条消息中的表头信息。
+        if (
+          message.senderType !== "app" &&
+          message.actor.provider === "weixin" &&
+          message.actor.chatType !== "group" &&
+          process.env.ZCODE_VOS_CAPABILITY_URL
+        ) {
+          const match = message.text
+            .trim()
+            .match(/^\/(?:报销|reimburse)(?=$|[\s：:，,])[\s：:，,]*([\s\S]*)$/iu);
+          if (match) {
+            message = {
+              ...message,
+              commandText: undefined,
+              text: ["$reimbursement", "我要报销", match[1]].filter(Boolean).join("\n"),
+            };
+          }
+        }
         const parsedCommand = parseBotCommand(message.commandText ?? message.text);
         // 群主聊天也会进入此分发器；仅改外层 commandType 不能阻止机器人触发控制/数字选择。
         const command =
