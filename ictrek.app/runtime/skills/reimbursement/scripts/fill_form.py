@@ -23,8 +23,11 @@ from xml.sax.saxutils import escape
 import openpyxl
 
 DEFAULT_TEMPLATE = Path(__file__).resolve().parent.parent / "assets" / "费用报销单模板一.xlsx"
-SHEET = "报销单模板一"
-HELP_SHEET = "报销单填写说明"
+# The first visible tab is the form. Keep the spare copy and paste example.
+SHEET = "报销单模板一 (3)"
+# 人民币大写格：模板里是 TEXT([DBNum2]) 公式，LibreOffice 系预览渲染不了；
+# fill 把它替换成静态大写文本，是唯一允许改动的公式格。
+UPPER_CELL = "I26"
 MAX_ROWS = 20
 ROW_FIRST = 5
 ROW_LAST = 24
@@ -84,6 +87,58 @@ def _chinese_number(value: int) -> str:
     return ("".join(parts).replace("零零", "零").rstrip("零")) or DIGITS[0]
 
 
+def _upper_int(value: int) -> str:
+    """整数部分的中文大写，按四位分组并补上跨组的零。"""
+    if value == 0:
+        return DIGITS[0]
+    groups: list[int] = []
+    while value:
+        groups.append(value % 10000)
+        value //= 10000
+    parts: list[str] = []
+    group_units = ("", "万", "亿", "兆", "京", "垓", "秭", "穰")
+    gap = False
+    for index in reversed(range(len(groups))):
+        group = groups[index]
+        if group == 0:
+            gap = True
+            continue
+        if parts and (gap or group < 1000):
+            parts.append("零")
+        digits = [int(char) for char in f"{group:04d}"]
+        segment = ""
+        for i, digit in enumerate(digits):
+            unit = UNITS[4 - i - 1]
+            if digit == 0:
+                if segment and not segment.endswith("零"):
+                    segment += "零"
+                continue
+            segment += DIGITS[digit] + unit
+        parts.append(segment.rstrip("零") + group_units[index])
+        gap = False
+    return "".join(parts)
+
+
+def _rmb_upper(amount: Decimal) -> str:
+    """人民币大写静态文本（伍佰贰拾柒元整）。模板里的 TEXT([DBNum2]) 公式
+    在 LibreOffice 系预览里渲染成 /通用格式，改为 fill 时直接写死。"""
+    value = amount.quantize(Decimal("0.01"))
+    negative = value < 0
+    if negative:
+        value = -value
+    integer = int(value)
+    cents = int((value - integer) * 100)
+    jiao, fen = divmod(cents, 10)
+    text = _upper_int(integer) + "元"
+    if jiao == 0 and fen == 0:
+        text += "整"
+    else:
+        text += DIGITS[jiao] + "角" if jiao else "零"
+        if fen:
+            text += DIGITS[fen] + "分"
+    return "负" + text if negative else text
+
+
 def _list_validation(ws, cell: str) -> list[str]:
     for validation in ws.data_validations.dataValidation:
         if cell not in validation.sqref or validation.type != "list" or not validation.formula1:
@@ -102,6 +157,12 @@ def _list_validation(ws, cell: str) -> list[str]:
             if source[f"{col}{row}"].value not in (None, "")
         ]
     return []
+
+
+def subjects(template_path: Path = DEFAULT_TEMPLATE) -> list[str]:
+    """The subject list the template's detail rows validate against."""
+    workbook = openpyxl.load_workbook(template_path)
+    return _list_validation(workbook[SHEET], "K5")
 
 
 def _validate(payload: dict, ws) -> tuple[list[dict], dict, list[str]]:
@@ -164,7 +225,11 @@ def _validate(payload: dict, ws) -> tuple[list[dict], dict, list[str]]:
     if pages in (None, ""):
         pages = 1
         warnings.append("未提供附件页数，按 1 页填写，请确认")
-    if int(pages) <= 0:
+    try:
+        pages = int(pages)
+    except (TypeError, ValueError) as error:
+        raise FormError("invalid-pages", "附件页数须为整数") from error
+    if pages <= 0:
         raise FormError("invalid-pages", "附件页数必须大于 0")
     if int(pages) < len(rows):
         warnings.append(f"附件页数（{pages}）少于明细行数（{len(rows)}）")
@@ -220,6 +285,9 @@ def _cell_values(payload: dict, rows: list[dict], totals: dict) -> dict[str, str
     if filler:
         values["J34"] = filler
     values["L34"] = f"{fill_date.year} 年 {fill_date.month} 月 {fill_date.day} 日"
+    # 人民币大写改为静态文本：模板的 TEXT([DBNum2]) 公式在 LibreOffice 系
+    # 预览里渲染成 /通用格式，写死的值在任何查看器里都一致。
+    values[UPPER_CELL] = _rmb_upper(totals["amount"])
     return values
 
 
@@ -287,7 +355,11 @@ def _write_package(template_path: Path, out_path: Path, payload: dict, rows: lis
     filled = template_xml
     for ref, value in values.items():
         filled = _set_cell(filled, ref, value)
-    if _formulas(template_xml) != _formulas(filled):
+    before = _formulas(template_xml)
+    after = _formulas(filled)
+    before.pop(UPPER_CELL, None)
+    after.pop(UPPER_CELL, None)
+    if before != after:
         raise FormError("formula-changed", "填表改动了模板公式，已中止")
     entries[sheet_path] = filled.encode("utf-8")
     entries["xl/workbook.xml"] = _activate_sheet(entries["xl/workbook.xml"].decode("utf-8"), SHEET).encode("utf-8")
@@ -305,8 +377,8 @@ def _write_package(template_path: Path, out_path: Path, payload: dict, rows: lis
 def fill(input_path: Path, out_path: Path, template_path: Path = DEFAULT_TEMPLATE, check_only: bool = False) -> dict:
     payload = json.loads(input_path.read_text(encoding="utf-8"))
     workbook = openpyxl.load_workbook(template_path)
-    if SHEET not in workbook.sheetnames or HELP_SHEET not in workbook.sheetnames:
-        raise FormError("template-invalid", "模板工作表缺失")
+    if SHEET not in workbook.sheetnames:
+        raise FormError("template-invalid", "模板缺少工作表 " + SHEET)
     ws = workbook[SHEET]
     rows, totals, warnings = _validate(payload, ws)
     receipt = {

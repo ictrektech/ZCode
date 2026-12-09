@@ -23,7 +23,7 @@ application storage selected at installation.
 
 VOS system administrators can authorize diagnostics and confirm repair proposals from **VOS operations** in the composer permission menu or **Model connections → VOS operations**. If automatic AI Album authorization is unavailable, use **Model connections → Connect AI Album** to save a key for the current account.
 
-Open **Model connections → Gitea and GARM** for Actions and runner status. Use `vos-gitea` MCP or the bundled VOS skills from a conversation. The reimbursement skill uses V-Lens and exports XLSX. Configure IM channels in **Manage Bots**.
+Open **Model connections → Gitea and GARM** for Actions and runner status. Use `vos-gitea` MCP or the bundled VOS skills from a conversation. Ask for an expense report in a conversation and upload receipts. After review, ZCode generates the company XLSX, with V-Lens available for local OCR. See the [reimbursement guide and command interface](ictrek.app/runtime/README.en.md#reimbursement-and-v-lens). Configure IM channels in **Manage Bots**.
 
 On VOS over HTTPS, use **Speech recognition model** next to the composer microphone to choose an authorized V-Scheduler transcription model. The bundled skill also transcribes audio files.
 

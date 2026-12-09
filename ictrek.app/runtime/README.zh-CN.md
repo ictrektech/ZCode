@@ -172,13 +172,24 @@ HTTP 状态，错误标识为 `garm_identity_unavailable`、
 
 ### 报销单与 V-Lens
 
-在会话中请 zcode 将当前项目内的发票整理成费用报销单。内置报销技能把申请和
-原件保存在项目的 `reimbursements/`，校验字段后导出 XLSX。默认用会话模型
-提取字段。如果用户选择本地 OCR，技能以当前 VOS 账户调用 V-Lens 0.1.19
-或更新版本。接口接收 multipart 的 `file` 和可选 `model`（默认
-`auto`）。单文件最大 10 MiB，含 multipart 封装的请求最大 12 MiB，
-须提供请求长度。识别返回字段，不在 V-Lens 创建发票记录。导出前请核对
-识别结果。已安装 V-Office 且当前账户有权限时，可在那里在线编辑导出的表格。
+在 VOS 打开 ZCode，进入要保存报销单的项目，在会话中说「我要报销」并上传发票 PDF、图片及附件。材料发完后说「发完了」，核对部门、类别、科目、附件页数和原借款。生成后可点开消息里的 XLSX 文件，也可在项目的 `reimbursements/` 中找到原件、申请记录和导出文件。模板最多 20 条明细，保留备用表、粘贴示例及审批签字空栏。改金额后请重新生成，以同步大写金额。如需在线编辑，可让 ZCode 把一份副本上传到 V-Office，再在「我的文档」打开。
+
+默认用当前会话模型读取发票。PDF 优先读取文本层，再尝试铁路客票内嵌 XML。图片和扫描件需要支持读图的模型。可在会话中明确要求使用本地 OCR，这需要当前账户能访问 V-Lens 0.1.19 或更新版本。附件原样留存。票据缺字段时按错误提示补录，重复票据可在原申请继续处理。
+
+#### 报销命令接口
+
+在当前项目根目录运行 `python3 /usr/local/lib/zcode/vos-skills/reimbursement/scripts/reimbursement.py <命令>`。可用命令为 `status`、`config`、`init`、`text`、`extract`、`add`、`subjects`、`update`、`list`、`show`、`fill`、`discard`。用 `<命令> --help` 查看参数。建议保存 `init` 返回的申请 ID，后续使用 `--app <ID>`。例如 `fill --app <ID>` 成功时返回 `ok: true`、申请 ID、文件路径及校验结果；业务错误返回 `ok: false`、`code` 和 `errors`，退出码为 2。运行在当前 VOS 用户的隔离项目内；`discard` 会把申请移入项目下的归档，不删除原件。
+
+| 命令 | 输入与结果 |
+| --- | --- |
+| `status` | 无参数。返回账户识别设置 `config`、`config_path`、`recognition` 和项目申请 `apps`。每笔包含 ID、状态、报销人、类别、材料数、明细数、待确认字段及更新时间。状态为 `collecting`、`needs_review`、`filled`。 |
+| `text <PDF>` | 返回 `file`、文本总字符数 `chars` 和前 4,000 字符 `text`。空文本可尝试 `extract`。 |
+| `extract <PDF>` | 返回 `fields`。无可读铁路 XML 时返回 `no-embedded-xml`，可尝试渲染 PDF 或补录。 |
+| `add <文件> --fields '<JSON>'` | 也接受 `--fields-file <路径>`。发票必填 `invoice_number`（8 或 20 位数字）、`issue_date`（如 `2026-12-01`）和含税金额 `total_with_tax`（十进制元）；可填 `invoice_type`、`seller_name`、`item_name`、`amount`、`tax_amount`、`is_red`（布尔）。返回申请 ID `app`、材料 ID `material` 和明细数 `rows`；同一申请重复材料返回 `duplicate: true`。文件在其他申请中返回 `duplicate-in-other-app`。字段缺失、格式无效或金额不符时按错误提示更正。用 `--kind attachment` 仅存附件。 |
+| `subjects` | 返回模板允许的科目字符串数组 `subjects`。 |
+| `discard --app <ID>` | 确认作废后执行。成功返回 `discarded`（申请 ID）及 `archive`（归档路径）。 |
+
+报销命令沿用现有 VOS HTTP 和 WebSocket 接口。本地 OCR 通过账户网关调用 V-Lens 发票提取，参数为 multipart 的 `file` 和可选的 `model`（默认 `auto`）。单文件最大 10 MiB，请求须有长度且总计不超过 12 MiB。识别只返回字段，不在 V-Lens 创建发票记录。
 
 ### 机器人渠道
 

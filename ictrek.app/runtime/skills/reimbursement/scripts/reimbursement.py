@@ -114,7 +114,7 @@ def _apps() -> list[Path]:
     if not ROOT.exists():
         return []
     return sorted(
-        (path for path in ROOT.iterdir() if path.is_dir() and (path / "manifest.json").exists()),
+        (path for path in ROOT.iterdir() if not path.name.startswith(".") and path.is_dir() and (path / "manifest.json").is_file()),
         key=lambda path: path.stat().st_mtime,
         reverse=True,
     )
@@ -123,12 +123,18 @@ def _apps() -> list[Path]:
 def _resolve_app(explicit: str | None) -> Path:
     if explicit:
         app_dir = ROOT / explicit
-        if not (app_dir / "manifest.json").exists():
-            raise WorkflowError("app-not-found", f"找不到报销申请：{explicit}")
+        if Path(explicit).name != explicit or explicit.startswith(".") or app_dir.resolve().parent != ROOT.resolve() or not (app_dir / "manifest.json").is_file():
+            raise WorkflowError(
+                "app-not-found",
+                f"找不到报销申请：{explicit}（请在 ZCode 当前项目根目录运行）",
+            )
         return app_dir
     apps = _apps()
     if not apps:
-        raise WorkflowError("no-app", "还没有报销申请，先 init")
+        raise WorkflowError(
+            "no-app",
+            "还没有报销申请，先 init（请先核对 ZCode 当前项目）",
+        )
     return apps[0]
 
 
@@ -151,9 +157,12 @@ def _sha256(path: Path) -> str:
 
 def _money(value) -> str:
     try:
-        return str(Decimal(str(value or "0").replace(",", "")).quantize(Decimal("0.01")))
+        amount = Decimal(str(value or "0").replace(",", ""))
+        if amount.is_finite():
+            return str(amount.quantize(Decimal("0.01")))
     except (InvalidOperation, ValueError) as exc:
         raise WorkflowError("invalid-amount", f"金额无效：{value!r}") from exc
+    raise WorkflowError("invalid-amount", f"金额无效：{value!r}")
 
 
 def _date(value) -> str:
@@ -164,7 +173,7 @@ def _date(value) -> str:
             return f"{date.year}.{date.month}.{date.day}"
         except ValueError:
             continue
-    return text
+    raise WorkflowError("invalid-date", f"发票日期无效：{text}")
 
 
 def _summary(fields: dict) -> str:
@@ -172,11 +181,40 @@ def _summary(fields: dict) -> str:
     return re.sub(r"\s+", " ", item)[:80]
 
 
+def _check_invoice_fields(fields: dict) -> None:
+    """Reject self-inconsistent reads before they become a plausible-looking row.
+
+    A wrong invoice number or an amount that does not sum up would silently
+    produce a wrong document; failing here points the reader at the ticket
+    instead of at a filled form.
+    """
+    missing = _missing_mandatory(fields)
+    if missing:
+        raise WorkflowError("missing-invoice-fields", f"发票缺少 {'、'.join(missing)}，请按票面补全")
+    number = str(fields.get("invoice_number") or "").replace(" ", "")
+    if number and not (number.isdigit() and len(number) in {8, 20}):
+        raise WorkflowError(
+            "invoice-number-invalid",
+            f"发票号码位数不对：{number}（应为 8 位纸质票号或 20 位数电票号），请核对票面或重拍",
+        )
+    total = fields.get("total_with_tax")
+    net = fields.get("amount")
+    tax = fields.get("tax_amount")
+    if all(value is not None and str(value).strip() for value in (total, net, tax)):
+        difference = Decimal(_money(net)) + Decimal(_money(tax)) - Decimal(_money(total))
+        if abs(difference) > Decimal("0.02"):
+            raise WorkflowError(
+                "amount-mismatch",
+                f"金额不自洽：不含税 {net} + 税额 {tax} ≠ 价税合计 {total}，请核对票面",
+            )
+
+
 def _row(fields: dict, applicant: str) -> dict:
+    _check_invoice_fields(fields)
     special = str(fields.get("invoice_type") or "").strip() in {"专用发票", "增值税专用发票"}
     amount = _money(fields.get("total_with_tax") or fields.get("amount"))
     return {
-        "date": _date(fields.get("issue_date")) or dt.date.today().strftime("%Y.%m.%d"),
+        "date": _date(fields.get("issue_date")),
         "applicant": applicant,
         "summary": _summary(fields),
         "amount": amount,
@@ -237,7 +275,7 @@ MANDATORY_FIELDS: tuple[str, ...] = ("invoice_number", "issue_date", "total_with
 
 def _missing_mandatory(fields: dict) -> list[str]:
     """Required fields this read did not produce."""
-    return [name for name in MANDATORY_FIELDS if not str(fields.get(name) or "").strip()]
+    return [name for name in MANDATORY_FIELDS if fields.get(name) is None or not str(fields[name]).strip()]
 
 
 def _recognise_with_retry(path: Path) -> dict:
@@ -342,40 +380,144 @@ def _history_defaults() -> dict:
     return defaults
 
 
+def _extract_embedded_fields(path: Path) -> dict:
+    """Read the railway XML without extracting other PDF attachments."""
+    if path.suffix.lower() != ".pdf" or not path.is_file():
+        return {}
+    try:
+        listing = subprocess.run(
+            ["pdfdetach", "-list", str(path.resolve())],
+            capture_output=True, text=True, timeout=30, check=False,
+        )
+        match = re.search(r"^(\d+): rai_issuer_[^/\\\r\n]+\.xml$", listing.stdout, re.MULTILINE)
+        if not match:
+            return {}
+        with tempfile.TemporaryDirectory(prefix="zcode-rai-") as tmp:
+            destination = Path(tmp) / "ticket.xml"
+            result = subprocess.run(
+                ["pdfdetach", "-save", match[1], "-o", str(destination), str(path.resolve())],
+                capture_output=True, timeout=30, check=False,
+            )
+            if result.returncode or not destination.is_file() or destination.stat().st_size > 1024 * 1024:
+                return {}
+            xml = destination.read_text(encoding="utf-8")
+
+        def rai(name: str) -> str:
+            m = re.search(rf"<rai:{name}[^>]*>([^<]*)</rai:{name}>", xml)
+            return m.group(1).strip() if m else ""
+
+        number = rai("ElectronicInvoiceRailwayETicketNumber")
+        if not number:
+            return {}
+        fare = rai("Fare") or rai("TotalAmount")
+        departure, destination = rai("DepartureStation"), rai("DestinationStation")
+        item = "、".join(part for part in (
+            rai("TypeOfVoucher"),
+            f"{departure}—{destination}" if departure and destination else "",
+            f"{rai('TrainNumber')}次" if rai("TrainNumber") else "",
+        ) if part)
+        return {
+            "invoice_number": number,
+            "invoice_type": "普通发票",
+            "issue_date": rai("DateOfIssue").replace("-", "."),
+            "seller_name": "中国国家铁路集团有限公司",
+            "item_name": item or rai("TypeOfVoucher"),
+            "total_with_tax": fare,
+            "amount": fare,
+            "tax_amount": "0.00",
+        }
+    except (OSError, UnicodeError, subprocess.SubprocessError):
+        return {}
+
+
+def cmd_text(args) -> dict:
+    """One-call PDF text-layer probe: agents parse clean text directly when it
+    carries the invoice fields, instead of rendering and reading an image."""
+    source = Path(args.file).expanduser().resolve()
+    if not source.is_file():
+        raise WorkflowError("file-not-found", f"找不到文件：{source}")
+    if source.suffix.lower() != ".pdf":
+        raise WorkflowError("not-pdf", "text 只用于 PDF；图片票直接 read_image")
+    try:
+        result = subprocess.run(["pdftotext", "-layout", str(source), "-"], capture_output=True, text=True, timeout=30, check=False)
+    except FileNotFoundError as error:
+        raise WorkflowError("pdftotext-missing", "容器里没有 pdftotext；可尝试读取 PDF 内嵌 XML 或渲染页面") from error
+    text = (result.stdout or "").strip()
+    return {"ok": True, "file": source.name, "chars": len(text), "text": text[:4000]}
+
+
+def _check_cross_report_duplicate(app_dir: Path, sha: str) -> None:
+    for other_app in _apps():
+        other = other_app / "manifest.json"
+        if other.parent == app_dir:
+            continue
+        try:
+            other_manifest = json.loads(other.read_text(encoding="utf-8"))
+        except (json.JSONDecodeError, OSError):
+            continue
+        for material in other_manifest.get("materials") or []:
+            if material.get("sha256") == sha:
+                raise WorkflowError(
+                    "duplicate-in-other-app",
+                    f"该文件已收进申请 {other.parent.name}（材料 {material.get('id')}）；需重开时请确认作废旧单",
+                )
+
+
 def cmd_add(args) -> dict:
-    source = Path(args.file).expanduser()
+    source = Path(args.file).expanduser().resolve()
     if not source.is_file():
         raise WorkflowError("file-not-found", f"找不到文件：{source}")
     app_dir = _resolve_app(args.app)
+    sha = _sha256(source)
     with _Lock(app_dir):
         manifest = _load(app_dir)
-        sha = _sha256(source)
         for material in manifest["materials"]:
             if material["sha256"] == sha or (args.message_id and material.get("message_id") == args.message_id):
                 return {"ok": True, "app": manifest["id"], "material": material["id"], "duplicate": True}
-        if args.fields_file:
-            fields = json.loads(Path(args.fields_file).read_text(encoding="utf-8"))
+        # Attachments are stored as-is: no recognition, no field requirements.
+        # 行程单、准驾证这类非发票走 --kind attachment，就不该被 OCR 拦下。
+        if args.kind == "attachment":
+            fields = {}
+        elif args.fields_file or args.fields is not None:
+            try:
+                raw = Path(args.fields_file).read_text(encoding="utf-8") if args.fields_file else args.fields
+                fields = json.loads(raw)
+            except (OSError, ValueError) as error:
+                raise WorkflowError("invalid-fields", "无法读取发票字段 JSON") from error
+            if not isinstance(fields, dict):
+                raise WorkflowError("invalid-fields", "发票字段 JSON 必须是对象")
         elif _recognition() == "local":
-            fields = _recognise_with_retry(source)
+            # Railway e-tickets carry their own XBRL: exact fields in one
+            # pdfdetach pass, before spending a V-Lens call that would miss
+            # the header anyway.
+            embedded = _extract_embedded_fields(source)
+            if embedded and not _missing_mandatory(embedded):
+                fields = embedded
+            else:
+                fields = _recognise_with_retry(source)
         else:
-            raise WorkflowError("cloud-fields-required", "当前是云端识别：先读图，把字段 JSON 用 --fields-file 传入")
-        material_id = f"m{len(manifest['materials']) + 1}"
-        stored = app_dir / "materials" / f"{sha[:16]}_{_sanitize(source.name)}"
-        shutil.copyfile(source, stored)
-        material = {
-            "id": material_id,
-            "file": str(stored.relative_to(app_dir)),
-            "sha256": sha,
-            "message_id": args.message_id,
-            "kind": args.kind,
-            "fields": fields,
-        }
-        manifest["materials"].append(material)
-        if args.kind == "invoice":
-            manifest["form"]["rows"].append(_row(fields, manifest["form"]["applicant"]))
-        manifest["status"] = "needs_review"
-        _save(app_dir, manifest)
-        return {"ok": True, "app": manifest["id"], "material": material_id, "rows": len(manifest["form"]["rows"])}
+            raise WorkflowError("cloud-fields-required", "当前是云端识别：先读图/取字段，把字段 JSON 用 --fields '<json>' 或 --fields-file <文件> 传入")
+        row = _row(fields, manifest["form"]["applicant"]) if args.kind == "invoice" else None
+        # Serialize admission across reports without holding a project lock during OCR.
+        with _Lock(ROOT):
+            _check_cross_report_duplicate(app_dir, sha)
+            material_id = f"m{len(manifest['materials']) + 1}"
+            stored = app_dir / "materials" / f"{sha[:16]}_{_sanitize(source.name)}"
+            shutil.copyfile(source, stored)
+            material = {
+                "id": material_id,
+                "file": str(stored.relative_to(app_dir)),
+                "sha256": sha,
+                "message_id": args.message_id,
+                "kind": args.kind,
+                "fields": fields,
+            }
+            manifest["materials"].append(material)
+            if row is not None:
+                manifest["form"]["rows"].append(row)
+            manifest["status"] = "needs_review"
+            _save(app_dir, manifest)
+            return {"ok": True, "app": manifest["id"], "material": material_id, "rows": len(manifest["form"]["rows"])}
 
 
 def cmd_update(args) -> dict:
@@ -398,7 +540,12 @@ def cmd_update(args) -> dict:
                 key, _, value = item.partition("=")
                 if key not in form["rows"][index]:
                     raise WorkflowError("unknown-field", f"不支持的明细字段：{key}")
-                form["rows"][index][key] = value
+                if key in {"special_invoice", "is_red"}:
+                    if value.lower() not in {"true", "false"}:
+                        raise WorkflowError("invalid-field-value", f"{key} 只能是 true 或 false")
+                    form["rows"][index][key] = value.lower() == "true"
+                else:
+                    form["rows"][index][key] = value
         for raw in args.remove_row or []:
             index = raw - 1
             if index < 0 or index >= len(form["rows"]):
@@ -494,6 +641,64 @@ def cmd_config(args) -> dict:
     }
 
 
+def cmd_extract(args) -> dict:
+    """One-call field extraction from an embedded official ticket XML."""
+    fields = _extract_embedded_fields(Path(args.file).expanduser())
+    if not fields:
+        raise WorkflowError("no-embedded-xml", "PDF 没有内嵌 rai_issuer XML；可尝试渲染 PDF 页面或补录字段")
+    return {"ok": True, "fields": fields}
+
+
+def cmd_discard(args) -> dict:
+    """Void one application: move it into ROOT/.archive so its tickets no
+    longer block a fresh add, without destroying anything."""
+    app_dir = _resolve_app(args.app)
+    with _Lock(app_dir), _Lock(ROOT):
+        archive = ROOT / ".archive"
+        archive.mkdir(exist_ok=True)
+        target = archive / app_dir.name
+        if target.exists():
+            raise WorkflowError("archive-exists", f"归档里已有同名申请：{target}")
+        shutil.move(str(app_dir), str(target))
+        return {"ok": True, "discarded": app_dir.name, "archive": str(target)}
+
+
+def cmd_status(args) -> dict:
+    """Everything an agent needs before touching invoices: config, apps, and
+    the latest application's form — one call instead of three probes."""
+    config = _config()
+    apps = []
+    for app_dir in _apps():
+        try:
+            manifest = _load(app_dir)
+        except (json.JSONDecodeError, OSError) as error:
+            apps.append({"id": app_dir.name, "error": str(error)})
+            continue
+        apps.append({
+            "id": manifest["id"],
+            "status": manifest.get("status"),
+            "applicant": manifest.get("applicant"),
+            "category": manifest.get("category"),
+            "materials": len(manifest.get("materials") or []),
+            "rows": len((manifest.get("form") or {}).get("rows") or []),
+            "pending": (manifest.get("form") or {}).get("pending") or [],
+            "updated_at": manifest.get("updated_at"),
+        })
+    return {
+        "ok": True,
+        "config": config,
+        "config_path": str(CONFIG_PATH),
+        "recognition": _recognition(),
+        "apps": apps,
+    }
+
+
+def cmd_subjects(args) -> dict:
+    """The subject list the template validates against, for agents that must
+    pick one without reading the workbook."""
+    return {"ok": True, "subjects": fill_form.subjects(TEMPLATE)}
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser()
     sub = parser.add_subparsers(dest="command", required=True)
@@ -516,6 +721,7 @@ def main(argv: list[str] | None = None) -> int:
     add.add_argument("file")
     add.add_argument("--app")
     add.add_argument("--fields-file")
+    add.add_argument("--fields", help="字段 JSON 内联，免落盘")
     add.add_argument("--kind", default="invoice", choices=["invoice", "attachment"])
     add.add_argument("--message-id")
     add.set_defaults(handler=cmd_add)
@@ -530,6 +736,24 @@ def main(argv: list[str] | None = None) -> int:
 
     listing = sub.add_parser("list")
     listing.set_defaults(handler=cmd_list)
+
+    subjects = sub.add_parser("subjects", help="打印模板允许的报销科目清单")
+    subjects.set_defaults(handler=cmd_subjects)
+
+    text = sub.add_parser("text", help="只探测 PDF 文本层；读不到时由调用方按 SKILL.md 走内嵌 XML 或渲染")
+    text.add_argument("file")
+    text.set_defaults(handler=cmd_text)
+
+    extract = sub.add_parser("extract", help="解包内嵌官方 XML（铁路电子客票）直接出字段")
+    extract.add_argument("file")
+    extract.set_defaults(handler=cmd_extract)
+
+    status = sub.add_parser("status", help="一条看全：识别配置 + 全部申请 + 待定项")
+    status.set_defaults(handler=cmd_status)
+
+    discard = sub.add_parser("discard", help="作废一笔申请：移入 .archive，票据不再拦截新单")
+    discard.add_argument("--app")
+    discard.set_defaults(handler=cmd_discard)
 
     show = sub.add_parser("show")
     show.add_argument("--app")

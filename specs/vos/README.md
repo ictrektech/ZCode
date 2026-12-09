@@ -59,3 +59,29 @@ Studio, AI Album and PhotoCraft. The app creates one MCPHub Streamable HTTP
 entry per account. Its capability credential and any downstream credential
 exchange stay within the account runtime. The HTTP session and WebSocket
 contracts remain the same.
+
+### Reimbursement
+
+The bundled `reimbursement` skill runs in the current ZCode project. Its CLI
+owns the reports under `reimbursements/` and reuses existing report manifests
+and account recognition settings. Open a report, add invoice fields or
+supporting attachments, confirm the unresolved fields, then export the
+three-sheet company workbook. Keep approvals and signatures blank. Show the
+generated file in the project, with V-Office editing available on request.
+
+```text
+Conversation → reimbursement CLI → project report → validated XLSX
+                        └── existing account gateway → V-Lens, when selected
+```
+
+The model reads invoices by default. For PDF invoices, try the text layer and
+then the embedded railway XML before rendering. The user's local OCR choice
+uses the same V-Lens account gateway. Reject missing or inconsistent invoice
+fields and duplicate files in active reports in the same project. Archive a
+report only on the user's request. The reimbursement CLI is the automation
+entry point. The existing VOS HTTP and WebSocket contracts stay unchanged.
+
+Acceptance covers a synthetic invoice plus an attachment, rejection of
+inconsistent fields and cross-report duplicates, archive and re-add, and
+export with the form sheet active and the original formulas preserved apart
+from the static uppercase amount.

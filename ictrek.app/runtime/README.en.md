@@ -204,18 +204,24 @@ role failures and missing resources keep their HTTP status with
 
 ### Reimbursement and V-Lens
 
-Ask zcode to prepare a reimbursement spreadsheet from receipts stored in
-the active project. The bundled reimbursement skill creates a record under
-the project’s `reimbursements/` folder, records source documents, and
-validates fields before exporting the XLSX. The default uses the current
-conversation model to extract fields. If you request local OCR, the skill
-uses V-Lens 0.1.19 or later through the current VOS account. V-Lens OCR
-accepts a multipart `file` and an optional `model` (default `auto`).
-zcode accepts files up to 10 MiB and requires a request length of at most
-12 MiB including the multipart envelope. The V-Lens endpoint returns
-extracted fields without creating an invoice in V-Lens. Review recognized
-values before exporting. You can open the result in V-Office if it is
-installed and your account has access.
+Open ZCode from VOS, select the project that should hold the report, and ask “Prepare an expense report.” Add PDF or image invoices and supporting documents. When you have sent everything, ask ZCode to finish, then review the department, category, expense subjects, attachment page count, and advances. Open the XLSX from the conversation or from the project's `reimbursements/` folder, which also holds the report and source files. The template supports 20 expense rows and keeps its spare and example sheets and blank approval fields. Regenerate after correcting amounts so the uppercase amount stays in sync. For online editing, ask ZCode to upload a copy and open it under **My Documents** in V-Office.
+
+The current conversation model reads invoices by default. For a PDF, ZCode tries the text layer and embedded railway-ticket XML. Image invoices and scans require a model that can read images. You can explicitly request local OCR with access to V-Lens 0.1.19 or later. Supporting documents are kept as supplied. Correct fields flagged as missing, and continue in the existing report if the file is already there.
+
+#### Reimbursement command interface
+
+From the project root, run `python3 /usr/local/lib/zcode/vos-skills/reimbursement/scripts/reimbursement.py <command>`. Commands include `status`, `config`, `init`, `text`, `extract`, `add`, `subjects`, `update`, `list`, `show`, `fill`, and `discard`. Run `<command> --help` for arguments. Save the report ID returned by `init` and use `--app <ID>` in later calls. For example, `fill --app <ID>` returns `ok: true`, the report ID, file path, and validation results. Workflow errors return `ok: false`, `code`, and `errors` with exit code 2. Commands run inside the current VOS account's isolated project. The `discard` command archives the report and preserves its source files.
+
+| Command | Input and result |
+| --- | --- |
+| `status` | Takes no arguments. Returns account recognition settings as `config`, its `config_path`, the effective `recognition` mode and project reports as `apps`. Each report includes its ID, state, applicant, category, counts of materials and rows, pending fields and update time. States are `collecting`, `needs_review` and `filled`. |
+| `text <PDF>` | Returns the `file` name, total character count `chars` and first 4,000 characters of `text`. For empty text, try `extract`. |
+| `extract <PDF>` | Returns `fields`. If the railway XML is unavailable, returns `no-embedded-xml`. Render the PDF or supply fields manually. |
+| `add <file> --fields '<JSON>'` | Also accepts `--fields-file <path>`. Required are `invoice_number` (8 or 20 digits), `issue_date` (for example, `2026-12-01`) and `total_with_tax` (decimal yuan). Optional fields are `invoice_type`, `seller_name`, `item_name`, `amount`, `tax_amount` and `is_red` (boolean). Returns the report ID `app`, material ID `material` and row count `rows`. A repeat in the same report returns `duplicate: true`. A file in another report returns `duplicate-in-other-app`. Correct missing, invalid or inconsistent fields as indicated. Use `--kind attachment` to store a supporting document. |
+| `subjects` | Returns `subjects`, an array of expense categories allowed by the template. |
+| `discard --app <ID>` | Run after confirming that the report should be voided. Returns `discarded` (the report ID) and `archive` (the archive path). |
+
+The commands use the existing VOS HTTP and WebSocket contracts. Local OCR calls V-Lens invoice extraction via the account gateway. The multipart request contains a `file` and optional `model` (default `auto`). The file limit is 10 MiB, and the request requires a length of at most 12 MiB including the multipart envelope. Extraction returns fields without creating a V-Lens invoice record.
 
 ### Additional bot channels
 
