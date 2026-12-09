@@ -189,7 +189,7 @@ HTTP 状态，错误标识为 `garm_identity_unavailable`、
 | `subjects` | 返回模板允许的科目字符串数组 `subjects`。 |
 | `discard --app <ID>` | 确认作废后执行。成功返回 `discarded`（申请 ID）及 `archive`（归档路径）。 |
 
-当管理员在 V-Scheduler 0.0.176 或更新版本配置了「Auto 自动选型 → 推理能力 → 文字识别（OCR）」时，可以在会话中指定「报销使用 Scheduler OCR，模型 auto」。这会通过 Scheduler 的 OCR 候选识别，和会话模型选择分别设置。只勾选 `manual/v-lens-ocr` 时，Scheduler 只将 OCR 请求送到 V-Lens 注册的默认模型。勾选多种具体模型时，Scheduler 在该候选名单中选。V-Lens 发票处理的「Auto（本机）」按票据特征选择模型，并对质量未达标的页面尝试其他可用模型。使用 V-Lens 的这套规则时，在发票详情选择「Auto（本机）」后点「重新解析」。也可保留 `local` 直连 V-Lens，或保留默认的 `cloud` 路径。
+V-Scheduler 的 `model=auto` 使用管理员在「Auto 自动选型 → 推理能力 → 文字识别（OCR）」配置的名单。可勾选多个具体 OCR 模型，也可只勾选 `v-lens-auto`，由 V-Lens 选模型并按识别质量升级重试。V-Scheduler 0.0.177 与 V-Lens 0.1.21 或更新版本支持自动注册 `v-lens-auto`。直接指定这个 ID 可交给 V-Lens 级联，无需改 Scheduler 的 Auto 候选。V-Lens 发票详情也可选「Auto（本机）」后点「重新解析」。聊天模型单独设置。
 
 `config --recognition scheduler --scheduler-model auto` 保存账户选项。`ocr <文件> [--page N] [--model <ID>]` 可单独调用，图片支持 PNG/JPEG/WebP，PDF 默认识别第 1 页。成功返回 `ok`、实际模型 `model`、可空的 Auto 决策 ID `decision_id` 和 `text`。核对字段后继续 `add --fields`。清晰科目自动预填，只有存在歧义时才集中确认。同一张 20 位数电票的不同副本在同一报销单中只入账一次。交付前分别核对收件、已入账和附件数量。
 

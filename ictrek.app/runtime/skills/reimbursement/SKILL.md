@@ -35,7 +35,10 @@ python3 /usr/local/lib/zcode/vos-skills/reimbursement/scripts/reimbursement.py <
      `add --fields`. Use `config --recognition scheduler --scheduler-model auto`
      only at the user's request. An explicit one-off request for Scheduler OCR
      can use `ocr` without changing their settings. The V-Scheduler OCR
-     candidates decide how `auto` is routed.
+     candidates decide how `auto` is routed. For V-Lens Auto directly, use
+     `ocr <path> --model v-lens-auto` with V-Scheduler 0.0.177 and V-Lens
+     0.1.21 or later. The concrete model and quality-based retries are handled
+     by V-Lens. Persist `--scheduler-model v-lens-auto` only if requested.
    - The fields are `invoice_number`, `issue_date`, `total_with_tax`,
      `invoice_type`, `seller_name`, `item_name`, `amount`, `tax_amount`,
      and boolean `is_red`. The first three are required. Use only values
