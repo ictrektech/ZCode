@@ -13,6 +13,10 @@ V-Scheduler 只列出当前账户可用的模型。同一菜单中的「VOS 使�
 时间较长，可以选择「重新加载」，也可以从 VOS 应用抽屉重新打开 zcode。
 下文的会话和工作区 API 继续使用相同的路径和请求字段。
 
+### 模型思考选项
+
+选择 V-Scheduler 模型后，在模型菜单查看后端声明的档位。仅提供开关的 Ollama 模型只显示「开启」「关闭」。没有声明思考控制的 Ollama 模型没有可调的思考深度。vLLM 和在线模型的选项由模型和端点声明决定。对话使用 Chat Completions 的 reasoning_effort 或 Responses 的 reasoning.effort。
+
 ## 插件与 VOS 应用
 
 从工作区左侧打开「插件市场」。PDF、Word、电子表格和演示文档使用

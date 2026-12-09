@@ -16,6 +16,10 @@ If the startup screen says loading is taking longer than expected, choose
 the zcode tab open while the browser loads the workspace. The session and
 workspace APIs below use the same routes and request fields.
 
+### Model thinking controls
+
+Choose a V-Scheduler model and check the controls in its model menu. Ollama models with a switch offer only On and Off. Models without a declared thinking control have no adjustable depth. vLLM and online model settings follow the endpoint and model declaration. Chat Completions uses reasoning_effort and Responses uses reasoning.effort.
+
 ## Plugins and VOS apps
 
 Open **Plugin Marketplace** from the workspace sidebar. PDF, Word, spreadsheets,
