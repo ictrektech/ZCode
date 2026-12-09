@@ -31,6 +31,13 @@ ZCode Sites 服务发布网站。
 的工作区。使用 V-Scheduler 的机器人在账户会话过期或应用重启后，需要从
 VOS 重新打开 zcode。
 
+## 费用报销
+
+在项目会话中说「我要报销」，上传发票和附件，核对科目、页数和原借款后，
+可按公司模板生成 Excel。默认用会话模型识别发票，也可要求使用账户有权限的
+V-Lens 本地 OCR。可将副本上传到 V-Office 在线编辑。命令和完整步骤见
+「模型连接 → VOS 使用与 API 文档」中的「报销单与 V-Lens」。
+
 ## 接口
 
 VOS 网关入口为 `/app/com.ictrek.zcode/`。浏览器通过 VOS iframe OAuth2

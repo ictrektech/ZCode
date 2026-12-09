@@ -37,6 +37,16 @@ Choose **Manage Bots** to pair Feishu, Lark, Telegram or Weixin and select the
 workspaces a bot may use. For bots using V-Scheduler, reopen zcode from VOS if
 the account session expires or the app restarts.
 
+## Expense reimbursement
+
+In a project conversation, ask ZCode to prepare an expense report and add
+invoices and supporting documents. Review expense subjects, page counts
+and advances before generating the company Excel workbook. ZCode uses the
+conversation model by default, with optional local OCR through V-Lens if
+your account has access. You can upload a copy to V-Office for online editing.
+For commands and the full workflow, open **Model connections → VOS Guide
+and API → Reimbursement and V-Lens**.
+
 ## API
 
 The VOS entry point is `/app/com.ictrek.zcode/`. The browser obtains an
