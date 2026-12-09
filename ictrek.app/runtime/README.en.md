@@ -11,6 +11,11 @@ Choose **Follow VOS** or a fixed language in **Settings → General → Language
 Projects use the VOS storage selected when the app was installed. The project
 menu lets you remove project data. Review the selected scope before confirming.
 
+If the startup screen says loading is taking longer than expected, choose
+**Reload** or reopen zcode from the VOS App Drawer. On a remote connection, leave
+the zcode tab open while the browser loads the workspace. The session and
+workspace APIs below use the same routes and request fields.
+
 ## Plugins and VOS apps
 
 Open **Plugin Marketplace** from the workspace sidebar. PDF, Word, spreadsheets,

@@ -79,12 +79,40 @@
     throw new Error("VOS request timed out");
   })]);
 
+  const chinese = /^zh(?:-|$)/i.test(navigator.language);
+  const message = (zh, en) => chinese ? zh : en;
+  const showStartupStatus = () => {
+    const startup = document.getElementById("zcode-vos-startup");
+    if (!startup) return;
+    document.removeEventListener("readystatechange", showStartupStatus);
+    const status = startup.querySelector("[role='status']");
+    const retry = startup.querySelector("button");
+    status.textContent = message("正在打开 ZCode…", "Opening ZCode…");
+    retry.textContent = message("重新加载", "Reload");
+    retry.onclick = () => location.reload();
+    startup.hidden = false;
+    setTimeout(() => {
+      status.textContent = message("加载时间较长，可以重新加载。", "This is taking longer than expected. You can reload.");
+      retry.hidden = false;
+    }, 15_000);
+  };
+  document.addEventListener("readystatechange", showStartupStatus);
+  showStartupStatus();
+
   async function getPlatform() {
+    if (window.vos_platform?.api?.v1000?.oauth2?.authorize) return window.vos_platform;
+    // VOS 在 iframe load 后才注入登录接口；首屏资源传输时间不应占用登录等待时限。
+    if (document.readyState !== "complete") {
+      await new Promise(resolve => window.addEventListener("load", resolve, { once: true }));
+    }
     for (let attempt = 0; attempt < 50; attempt += 1) {
       if (window.vos_platform?.api?.v1000?.oauth2?.authorize) return window.vos_platform;
       await sleep(100);
     }
-    throw new Error("Open ZCode from VOS / 请从 VOS 打开 ZCode");
+    throw new Error(message(
+      "未能连接 VOS 登录服务。请重新加载，或从 VOS 应用抽屉打开 ZCode。",
+      "Could not connect to VOS sign-in. Reload or open ZCode from the VOS App Drawer.",
+    ));
   }
 
   let signingIn;

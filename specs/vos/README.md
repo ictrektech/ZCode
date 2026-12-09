@@ -14,6 +14,8 @@ sequenceDiagram
     participant Gateway
     participant ZCode
     participant Scheduler as V-Scheduler
+    Browser->>Gateway: Load the web page and precompressed scripts and styles
+    VOS-->>Browser: Install the OAuth bridge after iframe load
     Browser->>VOS: Authorize with PKCE
     VOS-->>Browser: Application access token
     Browser->>Gateway: Exchange for browser session
@@ -22,6 +24,19 @@ sequenceDiagram
     ZCode->>Gateway: Discover models or run inference
     Gateway->>Scheduler: Forward with the same user's VOS token
 ```
+
+The browser owns startup status. The initial HTML shows the loading state before
+the web bundle runs. If the VOS bridge is not already available, the browser starts
+its bounded bridge wait after the document load event, when VOS can inject it. A
+slow first load exposes a reload action while startup can still complete. A sign-in
+failure remains recoverable using the existing reload action. The gateway serves
+precompressed scripts and styles when the browser accepts gzip and serves the
+original files otherwise. Session and workspace APIs keep their existing contract.
+
+Verify the VOS iframe with an uncached asset delayed for at least six seconds.
+The loading status must remain visible and authorization must start after VOS
+injects the bridge. Also exercise an absent bridge, reload, and gzip and identity
+requests for the same asset on both release profiles.
 
 The gateway owns the browser session and VOS credential. The ZCode runtime owns
 projects, tasks and providers. It receives an inference-only local capability;

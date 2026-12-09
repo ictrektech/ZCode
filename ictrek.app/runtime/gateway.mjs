@@ -28,6 +28,9 @@ await mkdir(storage, { recursive: true, mode: 0o711 });
 const index = (await readFile(join(distribution, "web/index.html"), "utf8")).replace(
   "<head>",
   `<head><script src="${base}_vos/bridge.js"></script>`,
+).replace(
+  '<div id="root">',
+  '<div id="root"><div id="zcode-vos-startup" hidden style="position:absolute;z-index:1;inset:calc(50% + 80px) 1rem auto;text-align:center"><p role="status"></p><button type="button" hidden></button></div>',
 );
 const bridge = await readFile(new URL("./bridge.js", import.meta.url));
 const guides = Object.fromEntries(await Promise.all(["zh-CN", "en"].map(async lang => [
@@ -335,10 +338,21 @@ const web = createServer(async (req, res) => {
       if (!contentType || path.split("/").some(part => part === "." || part === "..")) {
         return json(res, 404, { error: "not_found" });
       }
-      const bytes = await readFile(join(distribution, "web", path)).catch(() => undefined);
+      const file = join(distribution, "web", path);
+      const compressible = path.startsWith("assets/") && (extension === "js" || extension === "css");
+      const acceptsGzip = compressible && req.headers["accept-encoding"]?.split(",").some(value => {
+        const [name, quality = "q=1"] = value.trim().toLowerCase().split(/\s*;\s*/);
+        return name === "gzip" && /^q\s*=\s*(?:0(?:\.\d{0,3})?|1(?:\.0{0,3})?)$/.test(quality)
+          && Number(quality.split("=")[1]) > 0;
+      });
+      const gzip = acceptsGzip
+        ? await readFile(file + ".gz").catch(() => undefined)
+        : undefined;
+      const bytes = gzip ?? await readFile(file).catch(() => undefined);
       if (!bytes) return json(res, 404, { error: "not_found" });
       res.writeHead(200, { "content-type": contentType, "cache-control": "public, max-age=86400",
-        "x-content-type-options": "nosniff" });
+        "x-content-type-options": "nosniff", ...(compressible && { vary: "Accept-Encoding" }),
+        ...(gzip && { "content-encoding": "gzip" }) });
       return res.end(bytes);
     }
     const runtime = await ensureTenant(session.record);

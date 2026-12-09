@@ -18,7 +18,9 @@ FROM dependencies AS build
 RUN pnpm --filter @zcode/cli... build && pnpm --filter @zcode/server build
 RUN VITE_VOS_APP_BASE=/app/com.ictrek.zcode/ pnpm --filter @zcode/web build
 RUN node scripts/build-zcode.mjs --skip-build --web-only \
-    --base-url https://app.vos-platform.internal/ --out-dir /out
+    --base-url https://app.vos-platform.internal/ --out-dir /out \
+    && find /out/.work/zcode/web/assets -type f \( -name "*.js" -o -name "*.css" \) \
+      -size +1024c -exec gzip -n -6 -k -- {} +
 
 RUN pnpm --filter @zcode/browser-use-plugin... --filter @zcode/node-repl-host... \
     --filter @zcode/documents-plugin --filter @zcode/presentations-plugin \

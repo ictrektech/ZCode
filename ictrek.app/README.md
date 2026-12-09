@@ -13,6 +13,10 @@ same approach of applying the current user's credential at the gateway. The
 plugins, and links to MCPHub, HybRAG, Image Studio, AI Album and PhotoCraft.
 The guide also opens from inside the app.
 
+The gateway precompresses the packaged JavaScript and CSS at image build time.
+Check first load through a slow VOS connection, including the visible reload
+action and the sign-in bridge that VOS installs after the iframe loads.
+
 ## Release
 
 1. Run `ictrek.app/scripts/update_version.sh --dry-run` on the Git checkout.
