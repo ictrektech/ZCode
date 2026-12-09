@@ -456,7 +456,7 @@ export const MemoTaskItem = memo(function TaskListItem({
   ) : null;
   const archiveLabel = intl.formatMessage({
     id: isArchiveConfirming
-      ? "common.confirm"
+      ? "taskList.confirmArchive"
       : isArchived
         ? "taskList.unarchive"
         : "taskList.archive",
@@ -515,7 +515,7 @@ export const MemoTaskItem = memo(function TaskListItem({
             className={cn("shrink-0 border-destructive/20 px-2", archiveActionVisibilityClassName)}
             aria-label={archiveLabel}
           >
-            <span>{intl.formatMessage({ id: "common.confirm" })}</span>
+            <span>{archiveLabel}</span>
           </Button>
         </ControlHintTooltip>
       ) : (

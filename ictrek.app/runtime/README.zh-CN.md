@@ -35,14 +35,13 @@ ZCode Sites 服务发布网站。
 存储卷。对应 VOS 应用需要已安装，且当前账户有访问权限。打开「设置 → MCP 服务器」，在范围菜单中
 选择「用户」，即可找到「vos-mcphub」，它连接本机 VOS 的 MCPHub，并使用当前账户可访问的工具。
 
-在「机器人管理」中配对所选渠道，并设定机器人可用的工作区。使用 V-Scheduler 的机器人在账户会话过期或应用重启后，需要从
-VOS 重新打开 zcode。
+在「机器人管理」中配对所选渠道，并设定机器人可用的工作区。关闭网页后，ZCode 会按需续期 V-Scheduler 模型和 OCR 的授权。应用重启或授权被撤销后，请用机器人所属账号重新打开 VOS 中的 ZCode，再回到原聊天重试。
 
 ## 接口
 
 VOS 网关入口为 `/app/com.ictrek.zcode/`。浏览器通过 VOS iframe OAuth2
 桥取得应用 access token，然后通过 `POST /_vos/session`（相对于此入口）
-提交 JSON，字段为 `access_token`（必填非空字符串）和 `expires_in`（可选
+提交 JSON，字段为 `access_token`（必填非空字符串）、`refresh_token`（可选非空 OAuth 令牌，用于后台模型授权，保存在网关内存中）和 `expires_in`（可选
 秒数，服务端将值限制在 1–900 秒，默认 900）。成功时返回 `same`
 （当前浏览器是否仍是同一会话）和 `expires_in`，同时设置 HttpOnly
 会话 Cookie。浏览器请求须发送同源 Origin。400 表示请求格式错误，

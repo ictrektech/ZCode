@@ -8,6 +8,7 @@ import { pipeline } from "node:stream/promises";
 import { tenantLoopback } from "./addressing.mjs";
 import { upsertUser } from "./users.mjs";
 import { verifyVosToken } from "./vos-auth.mjs";
+import { createVosInferenceAuth } from "./vos-inference-auth.mjs";
 import { schedulerModels } from "./scheduler-models.mjs";
 import { readAlbumKey, setAlbumKey, vosAppTarget } from "./vos-apps.mjs";
 import { discoverVoice, voiceTranscriptionTarget } from "./vos-voice.mjs";
@@ -23,6 +24,7 @@ const mcphub = process.env.VOS_MCPHUB_URL ?? "http://mcphub:3000/app/com.ictrek.
 const hybrag = process.env.VOS_HYBRAG_URL ?? "http://hybrag-app:8080";
 const sessions = new Map();
 const tenants = new Map();
+const inferenceAuth = createVosInferenceAuth();
 
 await mkdir(storage, { recursive: true, mode: 0o711 });
 const index = (await readFile(join(distribution, "web/index.html"), "utf8")).replace(
@@ -103,7 +105,11 @@ async function login(req, res) {
   const previous = sessionFor(req);
   const same = previous?.record.subject === record.subject;
   const id = same ? sessionId(req) : randomBytes(32).toString("base64url");
-  if (!same && previous) revoke(sessionId(req));
+  if (!same && previous) {
+    inferenceAuth.clear(previous.record.subject);
+    revoke(sessionId(req));
+  }
+  inferenceAuth.remember(record.subject, input.refresh_token);
   const ttl = Number.isFinite(input.expires_in) ? Math.max(1, Math.min(input.expires_in, 900)) : 900;
   sessions.set(id, {
     record, token: input.access_token, expires: Date.now() + ttl * 1000,
@@ -242,6 +248,7 @@ const web = createServer(async (req, res) => {
     if (req.method === "POST" && path === "_vos/session") return await login(req, res);
     if (req.method === "DELETE" && path === "_vos/session") {
       if (!browserOriginAllowed(req)) return json(res, 403, { error: "invalid_origin_or_content_type" });
+      inferenceAuth.clear(sessions.get(sessionId(req))?.record.subject);
       revoke(sessionId(req));
       const secure = req.headers["x-forwarded-proto"] === "https" ? "; Secure" : "";
       res.writeHead(204, {
@@ -443,10 +450,24 @@ const capabilities = createServer(async (req, res) => {
   try {
     const key = req.headers.authorization?.replace(/^Bearer /, "") ?? req.headers["x-api-key"];
     const runtime = [...tenants.values()].find(tenant => tenant.key === key);
-    const token = runtime && upstreamToken(runtime);
-    if (!token) return json(res, 401, { error: "vos_session_required" });
     const url = new URL(req.url, "http://localhost");
     const schedulerOcr = req.method === "POST" && url.pathname === "/v1/ocr";
+    const schedulerModel = (req.method === "GET" && url.pathname === "/v1/models") ||
+      (req.method === "POST" && inferencePaths.has(url.pathname));
+    let token = runtime && upstreamToken(runtime);
+    if (!token && runtime && (schedulerModel || schedulerOcr)) {
+      try {
+        token = await inferenceAuth.tokenFor(runtime.record.subject);
+      } catch {
+        return json(res, 503, { error: "vos_token_refresh_unavailable" });
+      }
+    }
+    if (!token) {
+      return json(res, 401, {
+        error: "vos_session_required",
+        language: runtime?.record.locale,
+      });
+    }
     if (url.pathname.startsWith("/ops-agent/")) {
       const taskId = req.headers["x-zcode-session"];
       if (typeof taskId !== "string" || !/^[a-zA-Z0-9_-]{1,128}$/.test(taskId)) {

@@ -3837,6 +3837,7 @@ const enUS: Record<string, string> = {
   "taskList.unpin": "Unpin task",
   "taskList.rename": "Rename task",
   "taskList.archive": "Archive task",
+  "taskList.confirmArchive": "Confirm archive",
   "taskList.archiveFailed": "Could not archive task",
   "taskList.archiveBlockedWhileRunning": "Stop the task before archiving it",
   "taskList.unarchive": "Unarchive task",

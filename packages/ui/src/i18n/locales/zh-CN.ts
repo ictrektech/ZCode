@@ -3566,6 +3566,7 @@ const zhCN: Record<string, string> = {
   "taskList.unpin": "取消置顶任务",
   "taskList.rename": "重命名任务",
   "taskList.archive": "归档任务",
+  "taskList.confirmArchive": "确认归档",
   "taskList.archiveFailed": "归档任务失败",
   "taskList.archiveBlockedWhileRunning": "任务运行中，请先停止后再归档",
   "taskList.unarchive": "取消归档任务",

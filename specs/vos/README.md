@@ -71,9 +71,14 @@ The VOS account menu opens the existing ZCode IM configuration. Feishu, Lark,
 Telegram and Weixin use their upstream outbound transports and existing bind
 and workspace permissions. They do not need an inbound webhook on VOS.
 Provider credentials and bot state remain in the tenant data directory.
-A bot using a Scheduler model needs a valid VOS session. A third-party model
-uses its configured provider credentials. The workspace process starts when
-its owner opens ZCode and survives closing the tab until the app restarts.
+VOS authorizes Scheduler models as the account that owns the bot. After the
+owner opens ZCode, the account gateway can renew that OAuth authorization
+on demand for Scheduler model listing, inference and OCR when the page is
+closed. Renewals for the same account share one exchange. The gateway verifies
+the renewed identity, keeps rotating credentials in memory and drops them
+on sign-out or account change. Reopen ZCode after a restart or revoked grant.
+Browser cookies, operations grants and other VOS app routes retain their
+existing session rules. Third-party models use their configured credentials.
 
 ## Plugin and service integration
 

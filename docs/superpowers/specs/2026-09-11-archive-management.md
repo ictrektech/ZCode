@@ -471,3 +471,5 @@ E2E 交接：使用隔离 HOME、真实 SQLite、共享/独占附件和非目标
 - 运行证据与未验证组合统一维护在 [覆盖矩阵](../../testing/conversation-session-e2e-coverage-matrix.md#归档永久删除apd)，本地实现不代表 Windows/Linux、真实远端或手机硬件已验收。
 
 实现验收：ARM 7/7（含手机配对及重新加载清草稿）、TSL39 批量删除 1/1；CLI 相关回归 87 项、受影响工程测试 20 项、架构工程测试 61 项通过。类型、lint、schema、架构、fixture、coverage audit 与改动格式检查通过。详细 artifact、已覆盖断言和未测组合见覆盖矩阵。
+
+侧栏行内归档仍分两次操作。首次点击后，在原位置显示「确认归档」及对应的英文操作名，便于识别当前需要确认的动作。

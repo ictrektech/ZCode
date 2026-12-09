@@ -43,15 +43,18 @@ menu to find **vos-mcphub**. The entry connects
 to the MCPHub installed on this VOS and uses the tools your account can access.
 
 Choose **Manage bots** to pair a channel and select the workspaces a bot
-may use. For bots using V-Scheduler, reopen zcode from VOS if
-the account session expires or the app restarts.
+may use. ZCode renews the account’s VOS authorization for V-Scheduler models
+and OCR in the background, including after the web page closes. After an app
+restart or authorization revocation, reopen ZCode in VOS with the bot owner’s
+account. The paired chat can still be used after reauthorization.
 
 ## API
 
 The VOS entry point is `/app/com.ictrek.zcode/`. The browser obtains an
 application access token with the VOS iframe OAuth2 bridge and submits JSON to
 `POST /_vos/session` relative to that entry. The body takes `access_token`
-(required nonempty string) and `expires_in` (optional seconds, clamped to
+(required nonempty string), `refresh_token` (optional nonempty OAuth token for
+background model access, held in gateway memory), and `expires_in` (optional seconds, clamped to
 1–900, default 900). Success returns `same` (whether the browser kept the same
 session) and `expires_in`, and sets an HttpOnly session cookie. Requests
 require a same-origin Origin. HTTP 400 indicates an invalid request, 401 failed

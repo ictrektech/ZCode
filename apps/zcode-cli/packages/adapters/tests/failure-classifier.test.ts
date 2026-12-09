@@ -15,6 +15,18 @@ const AZURE_CONTEXT_LENGTH_ERROR =
 const GEMINI_CONTEXT_LENGTH_ERROR =
   "The input token count (131137) exceeds the maximum number of tokens allowed (131072).";
 
+describe("VOS model authorization", () => {
+  it("explains an expired VOS grant without reclassifying unrelated provider errors", () => {
+    const expired = createApiCallError(401, { error: "vos_session_required", language: "zh-CN" });
+    expect(classifyModelFailure(expired)).toMatchObject({
+      message: expect.stringContaining("VOS 模型授权已失效"),
+      retryable: false,
+    });
+    const upstream = createApiCallError(401, { error: "invalid_api_key" });
+    expect(classifyModelFailure(upstream).message).toBe("Provider authentication failed.");
+  });
+});
+
 describe("classifyModelFailure context length errors", () => {
   it("maps the reported maximum context length message to context exceeded", () => {
     expect(classifyModelFailure(new Error(MAXIMUM_CONTEXT_LENGTH_ERROR))).toMatchObject({

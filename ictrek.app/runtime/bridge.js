@@ -137,7 +137,7 @@
       if (!tokens?.access_token) throw new Error("VOS did not return an access token");
       const response = await fetch(`${base}_vos/session`, {
         method: "POST", headers: { "content-type": "application/json" },
-        body: JSON.stringify({ access_token: tokens.access_token, expires_in: tokens.expires_in }),
+        body: JSON.stringify({ access_token: tokens.access_token, expires_in: tokens.expires_in, refresh_token: tokens.refresh_token }),
         signal: AbortSignal.timeout(15_000),
       });
       if (!response.ok) throw new Error(`VOS authorization failed (HTTP ${response.status})`);

@@ -238,9 +238,18 @@ export function classifyModelFailure(
   }
 
   if (statusCode === 401 || statusCode === 403) {
+    const body = getApiCallResponseBody(unwrapped);
+    const vos = typeof body === "object" && body !== null && "error" in body &&
+      body.error === "vos_session_required";
+    const chinese = typeof body === "object" && body !== null && "language" in body &&
+      body.language === "zh-CN";
     return {
       code: ModelErrorCode.ProviderNotConfigured,
-      message: "Provider authentication failed.",
+      message: vos
+        ? chinese
+          ? "ZCode 的 VOS 模型授权已失效。请用原账号重新打开 VOS 中的 ZCode，再重试。"
+          : "ZCode's VOS model authorization expired. Reopen ZCode in VOS with the original account, then retry."
+        : "Provider authentication failed.",
       reason: ModelFailureReasonValue.AuthFailed,
       retryReason: ModelRetryReasonValue.AuthRefresh,
       retryable: false,
