@@ -189,7 +189,13 @@ HTTP 状态，错误标识为 `garm_identity_unavailable`、
 | `subjects` | 返回模板允许的科目字符串数组 `subjects`。 |
 | `discard --app <ID>` | 确认作废后执行。成功返回 `discarded`（申请 ID）及 `archive`（归档路径）。 |
 
-报销命令沿用现有 VOS HTTP 和 WebSocket 接口。本地 OCR 通过账户网关调用 V-Lens 发票提取，参数为 multipart 的 `file` 和可选的 `model`（默认 `auto`）。单文件最大 10 MiB，请求须有长度且总计不超过 12 MiB。识别只返回字段，不在 V-Lens 创建发票记录。
+当管理员在 V-Scheduler 0.0.176 或更新版本配置了「Auto 自动选型 → 推理能力 → 文字识别（OCR）」时，可以在会话中指定「报销使用 Scheduler OCR，模型 auto」。这会通过 Scheduler 的 OCR 候选识别，和会话模型选择分别设置。只勾选 V-Lens 注册的默认 OCR 条目时，由 V-Lens 选择其可用引擎；勾选 V-Lens 注册的多种具体 OCR 模型时，由 Scheduler 在该候选名单中选。也可保留 `local` 直连 V-Lens，或保留默认的 `cloud` 路径。
+
+`config --recognition scheduler --scheduler-model auto` 保存账户选项。`ocr <文件> [--page N] [--model <ID>]` 可单独调用，图片支持 PNG/JPEG/WebP，PDF 默认识别第 1 页。成功返回 `ok`、实际模型 `model`、可空的 Auto 决策 ID `decision_id` 和 `text`。核对字段后继续 `add --fields`。清晰科目自动预填，只有存在歧义时才集中确认。同一张 20 位数电票的不同副本在同一报销单中只入账一次。交付前分别核对收件、已入账和附件数量。
+
+Scheduler OCR 使用账户能力凭据访问内部 `POST /v1/ocr`，再应用当前 VOS 账号的 Scheduler 权限。multipart 请求用 `model` 和单个 `image`，不直接上传 PDF。图片不超过 10 MiB，封装请求不超过 12 MiB。缺少会话为 401，路由未开放为 404，缺少长度为 411，超过请求上限为 413，格式不符为 415，上游拒绝或失败按原 HTTP 状态处理。CLI 失败会记录错误码，修正文件、权限或候选配置后重试。
+
+报销命令沿用现有 VOS 浏览器 HTTP 和 WebSocket 接口。本地 OCR 通过账户网关调用 V-Lens 发票提取，参数为 multipart 的 `file` 和可选的 `model`（默认 `auto`）。单文件最大 10 MiB，请求须有长度且总计不超过 12 MiB。识别只返回字段，不在 V-Lens 创建发票记录。
 
 ### 机器人渠道
 

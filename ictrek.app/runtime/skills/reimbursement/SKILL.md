@@ -28,17 +28,32 @@ python3 /usr/local/lib/zcode/vos-skills/reimbursement/scripts/reimbursement.py <
    - In `local` mode, use `add <path>`. The CLI reads railway XML or invokes
      V-Lens, depending on the file. Explicitly provided fields work in either
      mode. Only change modes or models when the user asks.
+   - In `scheduler` mode, run `ocr <path>` for each image or unreadable PDF
+     page. The CLI returns OCR text and the selected model. Use `--page N`
+     for a later PDF page. Read useful PDF text and railway XML first unless
+     the user explicitly asks to exercise OCR. Supply verified fields with
+     `add --fields`. Use `config --recognition scheduler --scheduler-model auto`
+     only at the user's request. An explicit one-off request for Scheduler OCR
+     can use `ocr` without changing their settings. The V-Scheduler OCR
+     candidates decide how `auto` is routed.
    - The fields are `invoice_number`, `issue_date`, `total_with_tax`,
      `invoice_type`, `seller_name`, `item_name`, `amount`, `tax_amount`,
      and boolean `is_red`. The first three are required. Use only values
      verified against the source. Use 普通发票 for a railway e-ticket.
    - A repeated file in the same report is acknowledged without adding a row.
+     The same 20-digit electronic invoice number also counts as a repeat
+     when the sender provides another scan or a different copy.
      If another report has the file, use that report or archive it only after
      the user confirms that the earlier report should be voided.
-3. When the user has finished sending documents, summarize the extracted
-   fields and confirm unresolved department, category, expense subjects,
-   attachment page count and advances together. Use `subjects` for the
-   allowed expense subjects. Save corrections using
+3. After each batch, acknowledge the number of files received and invoice
+   rows admitted. Distinguish supporting files, duplicate invoices and
+   recognition errors. When the user gives an expected count, reconcile it
+   before exporting. Keep the same report when missing files arrive.
+   Suggest submitting the original batch in the web conversation when an IM
+   upload omits files. When the user has finished sending documents, use
+   `subjects` and fill expense subjects that are clear from the invoice and
+   stated purpose. Summarize the selections and ask once about unresolved
+   fields, including genuinely ambiguous subjects. Save corrections using
    `update --app <id> --header department=<value>` or
    `update --app <id> --row <number> --field subject=<value>`. Run
    `fill --app <id>` and report validation errors using the CLI response.

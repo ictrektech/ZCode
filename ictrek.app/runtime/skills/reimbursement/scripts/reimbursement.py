@@ -85,7 +85,7 @@ def _config() -> dict:
 
 def _recognition() -> str:
     value = str(_config().get("recognition") or "cloud").strip().lower()
-    return value if value in {"local", "cloud"} else "cloud"
+    return value if value in {"local", "cloud", "scheduler"} else "cloud"
 
 
 def _model() -> str:
@@ -446,6 +446,74 @@ def cmd_text(args) -> dict:
     return {"ok": True, "file": source.name, "chars": len(text), "text": text[:4000]}
 
 
+def _scheduler_ocr(image: Path, model: str) -> dict:
+    origin = os.environ.get("ZCODE_VOS_CAPABILITY_URL")
+    credential = os.environ.get("ZCODE_VOS_CAPABILITY")
+    if not origin or not credential:
+        raise WorkflowError("scheduler-ocr-unavailable", "请在已登录 VOS 的 ZCode 会话中调用 Scheduler OCR")
+    supported = {".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".webp": "image/webp"}
+    media = supported.get(image.suffix.lower())
+    if not media:
+        raise WorkflowError("ocr-format-unsupported", "Scheduler OCR 支持 PDF、PNG、JPEG 和 WebP")
+    if image.stat().st_size > 10 * 1024 * 1024:
+        raise WorkflowError("ocr-image-too-large", "OCR 单张图片最大 10 MiB")
+    boundary = "----zcode-ocr-" + os.urandom(16).hex()
+    body = b"".join([
+        f'--{boundary}\r\nContent-Disposition: form-data; name="model"\r\n\r\n{model}\r\n'.encode(),
+        f'--{boundary}\r\nContent-Disposition: form-data; name="image"; filename="page{image.suffix.lower()}"\r\n'
+        f'Content-Type: {media}\r\n\r\n'.encode(),
+        image.read_bytes(),
+        f"\r\n--{boundary}--\r\n".encode(),
+    ])
+    request = urllib.request.Request(origin + "/v1/ocr", data=body, method="POST", headers={
+        "Authorization": "Bearer " + credential,
+        "Content-Type": f"multipart/form-data; boundary={boundary}",
+    })
+    try:
+        with urllib.request.urlopen(request, timeout=300) as response:
+            data = json.load(response)
+            resolved = response.headers.get("X-VScheduler-Auto-Model")
+            decision = response.headers.get("X-VScheduler-Auto-Decision-ID")
+    except urllib.error.HTTPError as error:
+        with error:
+            status = error.code
+        raise WorkflowError("scheduler-ocr-failed", f"Scheduler OCR 返回 HTTP {status}，请检查会话、模型权限和 OCR 候选") from error
+    except (urllib.error.URLError, TimeoutError) as error:
+        raise WorkflowError("scheduler-ocr-unavailable", "无法连接 Scheduler OCR 或请求超时") from error
+    except (ValueError, UnicodeError) as error:
+        raise WorkflowError("scheduler-ocr-invalid", "Scheduler OCR 返回的响应格式无效") from error
+    if not isinstance(data, dict) or not isinstance(data.get("text"), str):
+        raise WorkflowError("scheduler-ocr-invalid", "Scheduler OCR 响应缺少 text")
+    return {"ok": True, "model": resolved or data.get("model"), "decision_id": decision, "text": data["text"]}
+
+
+def cmd_ocr(args) -> dict:
+    source = Path(args.file).expanduser().resolve()
+    if not source.is_file():
+        raise WorkflowError("file-not-found", f"找不到文件：{source}")
+    model = (args.model or str(_config().get("scheduler_model") or "auto")).strip()
+    if not model or len(model) > 256 or any(ord(char) < 32 for char in model):
+        raise WorkflowError("invalid-ocr-model", "请填写 auto 或有效的 Scheduler OCR 模型 ID")
+    if args.page < 1 or (source.suffix.lower() != ".pdf" and args.page != 1):
+        raise WorkflowError("invalid-ocr-page", "PDF 页码从 1 开始，图片只接受第 1 页")
+    if source.suffix.lower() != ".pdf":
+        return _scheduler_ocr(source, model)
+    with tempfile.TemporaryDirectory(prefix="zcode-ocr-") as folder:
+        prefix = Path(folder) / "page"
+        image = prefix.with_suffix(".png")
+        page = str(args.page)
+        try:
+            subprocess.run(
+                ["pdftoppm", "-f", page, "-l", page, "-singlefile", "-scale-to", "2400", "-png", str(source), str(prefix)],
+                capture_output=True, timeout=30, check=True,
+            )
+        except (OSError, subprocess.SubprocessError) as error:
+            raise WorkflowError("ocr-render-failed", "PDF 页面渲染失败，请检查页码和文件是否可读") from error
+        if not image.is_file():
+            raise WorkflowError("ocr-render-failed", "未能渲染指定的 PDF 页面")
+        return _scheduler_ocr(image, model)
+
+
 def _check_cross_report_duplicate(app_dir: Path, sha: str) -> None:
     for other_app in _apps():
         other = other_app / "manifest.json"
@@ -461,6 +529,11 @@ def _check_cross_report_duplicate(app_dir: Path, sha: str) -> None:
                     "duplicate-in-other-app",
                     f"该文件已收进申请 {other.parent.name}（材料 {material.get('id')}）；需重开时请确认作废旧单",
                 )
+
+
+def _electronic_invoice_number(fields: dict) -> str | None:
+    number = str(fields.get("invoice_number") or "").replace(" ", "")
+    return number if re.fullmatch(r"[0-9]{20}", number) else None
 
 
 def cmd_add(args) -> dict:
@@ -495,9 +568,16 @@ def cmd_add(args) -> dict:
                 fields = embedded
             else:
                 fields = _recognise_with_retry(source)
+        elif _recognition() == "scheduler":
+            raise WorkflowError("scheduler-fields-required", "先运行 ocr 或读取 PDF 文本，核对字段后用 --fields 入账")
         else:
             raise WorkflowError("cloud-fields-required", "当前是云端识别：先读图/取字段，把字段 JSON 用 --fields '<json>' 或 --fields-file <文件> 传入")
         row = _row(fields, manifest["form"]["applicant"]) if args.kind == "invoice" else None
+        number = _electronic_invoice_number(fields)
+        if number:
+            for material in manifest["materials"]:
+                if material.get("kind") == "invoice" and _electronic_invoice_number(material.get("fields") or {}) == number:
+                    return {"ok": True, "app": manifest["id"], "material": material["id"], "duplicate": True}
         # Serialize admission across reports without holding a project lock during OCR.
         with _Lock(ROOT):
             _check_cross_report_duplicate(app_dir, sha)
@@ -620,21 +700,24 @@ def cmd_config(args) -> dict:
     current = _config()
     if args.recognition:
         value = args.recognition.lower()
-        if value not in {"local", "cloud"}:
-            raise WorkflowError("invalid-recognition", "recognition 只能是 local 或 cloud")
+        if value not in {"local", "cloud", "scheduler"}:
+            raise WorkflowError("invalid-recognition", "recognition 只能是 local、cloud 或 scheduler")
         current["recognition"] = value
     if args.model:
         current["model"] = args.model.strip() or "auto"
+    if args.scheduler_model is not None:
+        current["scheduler_model"] = args.scheduler_model.strip() or "auto"
     for key in ("department", "category"):
         value = getattr(args, key)
         if value is not None:
             current[key] = value.strip() or None
-    if any(getattr(args, key) is not None for key in ("recognition", "model", "department", "category")):
+    if any(getattr(args, key) is not None for key in ("recognition", "model", "scheduler_model", "department", "category")):
         _atomic(CONFIG_PATH, json.dumps(current, ensure_ascii=False) + "\n")
     return {
         "ok": True,
         "recognition": _recognition(),
         "model": _model(),
+        "scheduler_model": current.get("scheduler_model") or "auto",
         "department": current.get("department"),
         "category": current.get("category"),
         "path": str(CONFIG_PATH),
@@ -704,8 +787,9 @@ def main(argv: list[str] | None = None) -> int:
     sub = parser.add_subparsers(dest="command", required=True)
 
     config = sub.add_parser("config")
-    config.add_argument("--recognition", choices=["local", "cloud"])
+    config.add_argument("--recognition", choices=["local", "cloud", "scheduler"])
     config.add_argument("--model")
+    config.add_argument("--scheduler-model", help="Scheduler OCR 模型 ID，默认 auto")
     config.add_argument("--department", help="默认报销部门；空字符串清除")
     config.add_argument("--category", help="默认类别；空字符串清除")
     config.set_defaults(handler=cmd_config)
@@ -747,6 +831,12 @@ def main(argv: list[str] | None = None) -> int:
     extract = sub.add_parser("extract", help="解包内嵌官方 XML（铁路电子客票）直接出字段")
     extract.add_argument("file")
     extract.set_defaults(handler=cmd_extract)
+
+    ocr = sub.add_parser("ocr", help="用 V-Scheduler OCR 读取图片或 PDF 的指定页面")
+    ocr.add_argument("file")
+    ocr.add_argument("--model", help="覆盖本次请求的 Scheduler OCR 模型")
+    ocr.add_argument("--page", type=int, default=1, help="PDF 页码，从 1 开始")
+    ocr.set_defaults(handler=cmd_ocr)
 
     status = sub.add_parser("status", help="一条看全：识别配置 + 全部申请 + 待定项")
     status.set_defaults(handler=cmd_status)

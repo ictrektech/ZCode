@@ -432,6 +432,7 @@ const capabilities = createServer(async (req, res) => {
     const token = runtime && upstreamToken(runtime);
     if (!token) return json(res, 401, { error: "vos_session_required" });
     const url = new URL(req.url, "http://localhost");
+    const schedulerOcr = req.method === "POST" && url.pathname === "/v1/ocr";
     if (url.pathname.startsWith("/ops-agent/")) {
       const taskId = req.headers["x-zcode-session"];
       if (typeof taskId !== "string" || !/^[a-zA-Z0-9_-]{1,128}$/.test(taskId)) {
@@ -467,6 +468,13 @@ const capabilities = createServer(async (req, res) => {
       if (!target) return json(res, 404, { error: "capability_not_found" });
       if (target.error) return json(res, target.status, { error: target.error });
       destination = target.destination;
+    } else if (schedulerOcr) {
+      const contentType = req.headers["content-type"] ?? "";
+      if (!/^multipart\/form-data\s*;/i.test(contentType)) return json(res, 415, { error: "ocr_multipart_required" });
+      const length = Number(req.headers["content-length"]);
+      if (!Number.isSafeInteger(length) || length < 1) return json(res, 411, { error: "content_length_required" });
+      if (length > 12 * 1024 * 1024) return json(res, 413, { error: "ocr_image_too_large" });
+      destination = scheduler + "/v1/ocr";
     } else if (req.method === "POST" && inferencePaths.has(url.pathname)) {
       destination = `${scheduler}${url.pathname}${url.search}`;
     } else if (url.pathname === "/mcphub/mcp" && ["POST", "GET", "DELETE"].includes(req.method)) {
@@ -519,6 +527,7 @@ const capabilities = createServer(async (req, res) => {
         ...mcpHeaders,
         ...(streamableMcp ? { accept: req.headers.accept ?? "application/json, text/event-stream" } : {}),
         ...(carriesBody ? { "content-type": req.headers["content-type"] ?? "application/json" } : {}),
+        ...(schedulerOcr && req.headers["x-vscheduler-auto-local-only"] === "true" ? { "x-vscheduler-auto-local-only": "true" } : {}),
         ...(req.headers["if-match"] ? { "if-match": req.headers["if-match"] } : {}),
         ...(req.headers["anthropic-version"] ? { "anthropic-version": req.headers["anthropic-version"] } : {}),
         ...(req.headers["anthropic-beta"] ? { "anthropic-beta": req.headers["anthropic-beta"] } : {}),
@@ -532,6 +541,12 @@ const capabilities = createServer(async (req, res) => {
     for (const name of ["content-disposition", "etag", "last-modified"]) {
       const value = response.headers.get(name);
       if (value) reply[name] = value;
+    }
+    if (schedulerOcr) {
+      for (const name of ["x-vscheduler-auto-model", "x-vscheduler-auto-decision-id"]) {
+        const value = response.headers.get(name);
+        if (value) reply[name] = value;
+      }
     }
     if (streamableMcp) {
       for (const name of ["mcp-session-id", "mcp-protocol-version"]) {

@@ -81,6 +81,15 @@ fields and duplicate files in active reports in the same project. Archive a
 report only on the user's request. The reimbursement CLI is the automation
 entry point. The existing VOS HTTP and WebSocket contracts stay unchanged.
 
+The project account can also choose Scheduler OCR. Route single-page image
+requests through the authenticated account gateway to V-Scheduler
+`POST /v1/ocr`. The CLI returns the recognized text and actual model, then
+the agent supplies reviewed invoice fields to the existing `add` command.
+The account's Scheduler OCR model defaults to `auto` independently of the
+V-Lens OCR model and conversation model. Route decisions follow the
+administrator's V-Scheduler OCR candidates. Keep the browser gateway
+and report storage contracts unchanged.
+
 Acceptance covers a synthetic invoice plus an attachment, rejection of
 inconsistent fields and cross-report duplicates, archive and re-add, and
 export with the form sheet active and the original formulas preserved apart

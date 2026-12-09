@@ -221,7 +221,13 @@ From the project root, run `python3 /usr/local/lib/zcode/vos-skills/reimbursemen
 | `subjects` | Returns `subjects`, an array of expense categories allowed by the template. |
 | `discard --app <ID>` | Run after confirming that the report should be voided. Returns `discarded` (the report ID) and `archive` (the archive path). |
 
-The commands use the existing VOS HTTP and WebSocket contracts. Local OCR calls V-Lens invoice extraction via the account gateway. The multipart request contains a `file` and optional `model` (default `auto`). The file limit is 10 MiB, and the request requires a length of at most 12 MiB including the multipart envelope. Extraction returns fields without creating a V-Lens invoice record.
+With V-Scheduler 0.0.176 or later, an administrator can configure **Auto routing → Inference capability → OCR**. Ask ZCode to use Scheduler OCR with model `auto`. OCR routing and conversation model selection are independent. Select only the V-Lens default OCR entry to delegate engine selection to V-Lens. Select multiple specific registered V-Lens OCR models to let Scheduler choose among those entries. The `local` mode uses V-Lens directly and `cloud` remains the default.
+
+`config --recognition scheduler --scheduler-model auto` saves the account preference. `ocr <file> [--page N] [--model <ID>]` also works for a one-off call. It accepts PNG, JPEG and WebP, and renders page 1 of a PDF by default. The result contains `ok`, the selected `model`, a nullable `decision_id` and recognized `text`. Review the fields and use `add --fields`. Prefill clear expense subjects and consolidate questions for ambiguous rows. Different copies of the same 20-digit electronic invoice create one row per report. Check received files, invoice rows and attachments separately before delivery.
+
+Scheduler OCR uses the internal account capability on `POST /v1/ocr` and forwards current VOS permissions. The multipart input is `model` and a single `image`. Images may be up to 10 MiB, with a 12 MiB request cap. Missing sessions return 401, unavailable routes 404, missing lengths 411, oversized requests 413, and incompatible content types 415. Upstream failures retain their HTTP status. Use the CLI error to check the source file, account access, or configured OCR candidates.
+
+The commands use the existing VOS browser HTTP and WebSocket contracts. Local OCR calls V-Lens invoice extraction via the account gateway. The multipart request contains a `file` and optional `model` (default `auto`). The file limit is 10 MiB, and the request requires a length of at most 12 MiB including the multipart envelope. Extraction returns fields without creating a V-Lens invoice record.
 
 ### Additional bot channels
 
