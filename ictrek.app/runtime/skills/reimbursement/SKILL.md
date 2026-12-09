@@ -58,7 +58,13 @@ python3 /usr/local/lib/zcode/vos-skills/reimbursement/scripts/reimbursement.py <
    `update --app <id> --row <number> --field subject=<value>`. Run
    `fill --app <id>` and report validation errors using the CLI response.
 4. Share the exact XLSX path returned by `fill` as a clickable workspace
-   file link. The form leaves approvals and signatures blank. To change
+   file link. When a ZIP is requested, put it under the same report's `out/`
+   directory and link it too. Include the latest workbook and the original
+   files from that report. On ZCode Weixin versions with native file delivery,
+   the bot uses these two Markdown links to send actual file messages after
+   the turn. Do not describe a workspace path as a Weixin download URL or
+   claim the files were sent from the assistant reply. The form leaves approvals
+   and signatures blank. To change
    amounts, update the report and regenerate the workbook so the uppercase
    amount stays in sync. If the user asks for online editing, use the
    `vos-office` skill to upload a copy under a distinct name, then direct the

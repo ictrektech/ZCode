@@ -8,6 +8,7 @@ import type {
   BotOutboundMessage,
 } from "@zcode/shared";
 import type { BotProviderAdapter, BotTypingTarget } from "./types.js";
+import { uploadWeixinFile } from "./weixinFile.js";
 import { fetchBotProviderJson } from "#src/bots/providers/providerRequest.js";
 
 export const DEFAULT_WEIXIN_ILINK_BASE_URL = "https://ilinkai.weixin.qq.com";
@@ -608,8 +609,14 @@ export function createWeixinBotProvider(deps: WeixinProviderDeps): BotProviderAd
     },
 
     async send(bot, message) {
-      // Bugfix: 微信 iLink 发送协议必须走 /ilink/bot/sendmessage，并把文本放进 msg.item_list。
-      // 之前把 openclaw-weixin 当成本地 gateway 依赖，会导致 ZCode 不能独立完成微信接入。
+      if (message.file && !message.providerContextToken) {
+        throw new Error("Weixin file delivery requires an active private chat.");
+      }
+      const item = message.file
+        ? await uploadWeixinFile(message.file, message.providerUserId, (params) =>
+            requestWeixinJson(bot, deps, "/getuploadurl", params),
+          )
+        : { type: 1, text_item: { text: buildWeixinText(message) } };
       await requestWeixinJson(bot, deps, "/sendmessage", {
         msg: {
           from_user_id: bot.providerUserId ?? "",
@@ -618,12 +625,7 @@ export function createWeixinBotProvider(deps: WeixinProviderDeps): BotProviderAd
           message_type: WEIXIN_MESSAGE_TYPE_BOT,
           message_state: WEIXIN_MESSAGE_STATE_FINISH,
           ...(message.providerContextToken ? { context_token: message.providerContextToken } : {}),
-          item_list: [
-            {
-              type: 1,
-              text_item: { text: buildWeixinText(message) },
-            },
-          ],
+          item_list: [item],
         },
       });
     },

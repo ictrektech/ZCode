@@ -1,5 +1,6 @@
 import { isZCodeAgentModelSelectionBasisUnsupportedError } from "#src/zcode-agent/zcodeAgentErrors.js";
 import { replyToBotChannel } from "#src/bots/channelReply.js";
+import { getReimbursementAttachments } from "#src/bots/reimbursementAttachments.js";
 import {
   BotAdminRequiredError,
   BotReplyError,
@@ -5174,6 +5175,7 @@ export function createBotsService(
         privateDeliveryFailed = true;
       }
     };
+    let lastReimbursementDeliveryTrace: string | undefined;
     let assistantParts: ZCodeAssistantMessagePart[] = [];
     let assistantReplyBuffer = "";
     let sentAnyAssistantReply = false;
@@ -5935,6 +5937,47 @@ export function createBotsService(
             workspacePath: context.workspacePath,
             locale,
           });
+        }
+        if (
+          bot.provider === "weixin" &&
+          persistentPrivate &&
+          imInteractionRun &&
+          process.env.ZCODE_VOS_CAPABILITY_URL &&
+          !parseRemoteWorkspaceIdentity(context.workspaceIdentity ?? "") &&
+          !/stop|cancel|interrupt|abort/iu.test(event.stopReason) &&
+          lastReimbursementDeliveryTrace !== event.traceId &&
+          (await isPrivateAuthorized())
+        ) {
+          lastReimbursementDeliveryTrace = event.traceId;
+          const assistantText = assistantParts
+            .flatMap((part) => (part.type === "content" ? [part.content] : []))
+            .join("\n");
+          const attachments = await getReimbursementAttachments(assistantText, context.workspacePath)
+            .catch(() => []);
+          let attachmentFailed = false;
+          for (const attachment of attachments) {
+            if (!(await isPrivateAuthorized())) break;
+            try {
+              const data = await readFile(attachment.path);
+              await sendOutbound(bot, {
+                ...createOutbound(actor, ""),
+                file: { name: attachment.name, data },
+              }, isPrivateAuthorized);
+            } catch {
+              attachmentFailed = true;
+            }
+          }
+          if (attachmentFailed) {
+            await sendTaskOutbound(
+              bot,
+              createOutbound(
+                actor,
+                locale === "en-US"
+                  ? "A reimbursement attachment could not be sent in Weixin. Download it from the ZCode project files."
+                  : "有报销附件无法通过微信发送，可以在 ZCode 项目文件中下载。",
+              ),
+            );
+          }
         }
         if (replyMessages.length === 0 && !sentAnyAssistantReply) {
           const source = resultSourceCommandId

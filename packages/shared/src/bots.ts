@@ -630,6 +630,8 @@ export interface BotOutboundMessage {
   provider: BotProvider;
   providerUserId: string;
   text: string;
+  /** File contents prepared by the authorized private delivery service. */
+  file?: { name: string; data: Uint8Array };
   locale?: Locale;
   selection?: SelectionPrompt;
   elicitation?: BotOutboundElicitationRequest;

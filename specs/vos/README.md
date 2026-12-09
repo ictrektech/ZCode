@@ -94,3 +94,9 @@ Acceptance covers a synthetic invoice plus an attachment, rejection of
 inconsistent fields and cross-report duplicates, archive and re-add, and
 export with the form sheet active and the original formulas preserved apart
 from the static uppercase amount.
+
+In a VOS Weixin private chat, a completed reimbursement turn can deliver up
+to two linked XLSX or ZIP files, each at most 10 MiB, as native file messages.
+Only outputs from the completed report in the authorized local workspace are
+eligible. Delivery reuses the bound Weixin recipient and conversation token.
+Workspace links still work from ZCode. No public download API is added.
