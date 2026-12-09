@@ -2,8 +2,25 @@ import assert from "node:assert/strict";
 import { randomBytes } from "node:crypto";
 import { createServer, request } from "node:http";
 
-// The fixture binds only to the test network. Its data is synthetic.
-if (process.argv[2] === "fixture") {
+if (process.argv[2] === "catalog") {
+  const { schedulerModels } = await import("../runtime/scheduler-models.mjs");
+  const ollama = { kind: "chat", upstream_id: "v-scheduler/ollama-qa", endpoints: ["chat_completions"] };
+  const [toggle, unsupported, levels, legacy] = schedulerModels({ models: [
+    { ...ollama, id: "toggle", reasoning_control: { format: "openai", efforts: { off: "none", on: "medium" }, default: "on" } },
+    { ...ollama, id: "no-thinking" },
+    { id: "levels", kind: "chat", endpoints: ["responses"], reasoning_control: { format: "openai", efforts: { low: "low", high: "xhigh" }, default: "low" } },
+    { id: "legacy", kind: "chat", endpoints: ["chat_completions"] },
+  ] });
+  assert.deepEqual(toggle.reasoningLevel.values, ["off", "on"]);
+  assert.match(toggle.reasoningLevel.map, /"reasoning_effort":"medium"/);
+  assert.match(toggle.reasoningLevel.map, /"reasoning_effort":"none"/);
+  assert.deepEqual(unsupported.reasoningLevel, { values: ["off"], map: "{}" });
+  assert.deepEqual(levels.reasoningLevel.values, ["high", "low"]);
+  assert.match(levels.reasoningLevel.map, /"reasoning":\{"effort":"xhigh"\}/);
+  assert.equal(legacy.reasoningLevel, undefined);
+  console.log("V-Scheduler catalog thinking contract passed");
+} else if (process.argv[2] === "fixture") {
+  // The fixture binds only to the test network. Its data is synthetic.
   createServer(async (req, res) => {
     const token = req.headers.authorization?.replace(/^Bearer /, "");
     const identity = /^[ab]$/.test(token ?? "") ? token : null;

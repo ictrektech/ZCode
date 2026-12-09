@@ -9,6 +9,8 @@ V-Scheduler 只列出当前账户可用的模型。同一菜单中的「VOS 使�
 在「设置 → 通用 → 语言」中可选择「跟随 VOS」或固定语言。项目使用
 安装时选择的 VOS 存储位置。可从项目菜单清理项目数据，确认前检查清理范围。
 
+从 V-Scheduler 导入的 Ollama 模型按后端能力显示思考选项。只支持开关时，仅可选择「开启」或「关闭」。没有思考控制的模型不提供深度选项。Chat Completions 和 Responses 分别使用 reasoning_effort 和 reasoning.effort。
+
 ## 插件与 VOS 应用
 
 从工作区左侧打开「插件市场」。PDF、Word、电子表格和演示文档使用

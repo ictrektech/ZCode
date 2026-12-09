@@ -11,7 +11,12 @@ import {
 import { createHttpServer, resolveHttpServerId } from "./http.js";
 
 type SchedulerApi = "openai-chat-completions" | "openai-responses" | "anthropic-messages";
-type SchedulerModel = { id: string; api: SchedulerApi; vision: boolean };
+type SchedulerModel = {
+  id: string;
+  api: SchedulerApi;
+  vision: boolean;
+  reasoningLevel?: { values: string[]; map: string };
+};
 
 const schedulerProviders: Record<SchedulerApi, string> = {
   "openai-chat-completions": "V-Scheduler",
@@ -24,7 +29,13 @@ function isSchedulerModel(value: unknown): value is SchedulerModel {
   const model = value as Partial<SchedulerModel>;
   return typeof model.id === "string" && model.id.length > 0 &&
     typeof model.api === "string" && Object.hasOwn(schedulerProviders, model.api) &&
-    typeof model.vision === "boolean";
+    typeof model.vision === "boolean" &&
+    (model.reasoningLevel === undefined || (
+      model.reasoningLevel !== null && Array.isArray(model.reasoningLevel.values) &&
+      model.reasoningLevel.values.length > 0 &&
+      model.reasoningLevel.values.every((level) => typeof level === "string") &&
+      typeof model.reasoningLevel.map === "string"
+    ));
 }
 
 async function synchronizeScheduler(
@@ -44,7 +55,7 @@ async function synchronizeScheduler(
   const models = payload.data;
   if (!Array.isArray(models) || !models.every(isSchedulerModel)) return;
 
-  const view = await settings.getView();
+  let view = await settings.getView();
   for (const [api, providerName] of Object.entries(schedulerProviders) as [SchedulerApi, string][]) {
     const available = new Map(models.filter(model => model.api === api).map(model => [model.id, model]));
     const existing = view.providers.find(provider =>
@@ -54,20 +65,49 @@ async function synchronizeScheduler(
     if (!existing && available.size === 0) continue;
     const access = { type: "api-key" as const, apiKey: key };
     const config = { api: { type: api, baseUrl }, access };
-    const providerId = existing?.providerId ??
-      (await settings.createPersonalProvider({ providerName, initialConfig: config })).providerId;
+    let providerId = existing?.providerId;
+    if (!providerId) {
+      const created = await settings.createPersonalProvider({ providerName, initialConfig: config });
+      providerId = created.providerId;
+      view = created.view;
+    }
     const oldAccess = existing?.effectiveConfig.access;
     if (existing && (oldAccess?.type !== "api-key" || oldAccess.apiKey !== key)) {
-      await settings.savePersonalProviderOverlay(providerId, config);
+      view = await settings.savePersonalProviderOverlay(providerId, config);
     }
     for (const model of existing?.models ?? []) {
-      if (!available.has(model.modelId)) await settings.deletePersonalModel(providerId, model.modelId);
+      const current = available.get(model.modelId);
+      if (!current) {
+        view = await settings.deletePersonalModel(providerId, model.modelId);
+        continue;
+      }
+      const reasoning = current.reasoningLevel;
+      const personal = model.personalExactConfig;
+      const previous = personal?.optionSpecs?.reasoningLevel;
+      if (reasoning && (
+        reasoning.map !== previous?.map ||
+        JSON.stringify(reasoning.values) !== JSON.stringify(previous?.values)
+      )) {
+        // 仅刷新 Scheduler 声明的思考档位，其他个人模型设置按原配置保留。
+        view = await settings.savePersonalModelDraft({
+          providerId,
+          originalModelId: model.modelId,
+          nextModelId: model.modelId,
+          personalConfig: {
+            ...personal,
+            optionSpecs: { ...personal?.optionSpecs, reasoningLevel: reasoning },
+          },
+          useRecommendedConfig: model.useRecommendedConfig,
+          basedOnRevision: view.revision,
+        });
+      }
       available.delete(model.modelId);
     }
     for (const model of available.values()) {
-      await settings.addPersonalModel(providerId, model.id, {
+      view = await settings.addPersonalModel(providerId, model.id, {
         enabled: true,
         properties: { inputFormat: { supportsImage: model.vision } },
+        ...(model.reasoningLevel ? { optionSpecs: { reasoningLevel: model.reasoningLevel } } : {}),
       }, true);
     }
   }

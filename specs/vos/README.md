@@ -45,6 +45,16 @@ IDs are the qualified IDs from the account's catalog. Existing custom providers
 remain available. Official login remains optional for features that use official
 services.
 
+The Scheduler catalog owns the thinking controls of imported Ollama models.
+The VOS gateway forwards the declared OpenAI-style levels, and provider
+synchronization refreshes the model's existing option spec without changing
+its other settings. A boolean declaration shows only On and Off. An Ollama
+model without a supported declaration has no configurable thinking depth.
+For other backends, models without a compatible declaration keep their existing
+provider defaults. Both Chat Completions and Responses use the declared wire
+values, in their respective request fields.
+
+
 The language setting defaults to Follow VOS, using the initial bridge locale and
 subsequent locale events. Users can choose a fixed ZCode language. Explicit
 language choices are saved by ZCode's settings service.

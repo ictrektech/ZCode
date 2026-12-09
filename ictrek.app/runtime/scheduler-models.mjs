@@ -3,6 +3,34 @@ const normalized = value => String(value).trim().toLowerCase().replace(/^\/?(?:v
 /** Model kinds that cannot serve a Session request. */
 const NON_CHAT_KINDS = new Set(['embedding', 'rerank', 'tts', 'asr', 'ocr', 'image_generation', 'video_structure', 'decision']);
 
+const THINKING_ORDER = ['off', 'on', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max'];
+
+function schedulerReasoning(row, api) {
+  const prefix = String(row.upstream_id ?? '');
+  const ollama = prefix.startsWith('v-scheduler/ollama-') || prefix.startsWith('ollama-node-') || row.upstream_source === 'ollama-node';
+  const control = row.reasoning_control;
+  const choices = control?.format === 'openai' && api !== 'anthropic-messages'
+    ? THINKING_ORDER.filter(level => {
+      const wire = control.efforts?.[level];
+      return wire === null ? level === 'off' : typeof wire === 'string' && /^\S{1,32}$/.test(wire);
+    })
+    : [];
+  // Ollama 的档位以实际能力声明为准，旧目录或非思考模型不能继承型号猜测的档位。
+  if (!choices.some(level => level !== 'off')) {
+    return ollama ? { values: ['off'], map: '{}' } : undefined;
+  }
+  const values = choices.filter(level => level !== control.default);
+  if (choices.includes(control.default)) values.push(control.default);
+  const map = choices.reduceRight((fallback, level) => {
+    const wire = control.efforts[level];
+    const fields = wire === null ? {} : api === 'openai-responses'
+      ? { reasoning: { effort: wire } }
+      : { reasoning_effort: wire };
+    return `reasoningLevel == ${JSON.stringify(level)} ? ${JSON.stringify(fields)} : (${fallback})`;
+  }, '{}');
+  return { values, map };
+}
+
 /** Select a supported wire API from declared endpoints, then capabilities. */
 export function schedulerModels(payload) {
   if (!payload || !Array.isArray(payload.models)) throw new Error('Invalid V-Scheduler model catalog');
@@ -28,6 +56,7 @@ export function schedulerModels(payload) {
     else if (!endpoints.length && !capabilities.length && normalized(row.kind) === 'unknown' && row.upstream_id) api = 'openai-chat-completions';
     const id = row.qualified ?? row.id;
     if (!api || typeof id !== 'string' || !id) return [];
-    return [{ id, name: row.name ?? id, api, vision: capabilities.includes('vision') }];
+    const reasoningLevel = schedulerReasoning(row, api);
+    return [{ id, name: row.name ?? id, api, vision: capabilities.includes('vision'), ...(reasoningLevel ? { reasoningLevel } : {}) }];
   });
 }

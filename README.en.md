@@ -17,6 +17,8 @@ ZCode is an AI coding workspace with desktop, browser, and terminal interfaces. 
 
 Install **zcode** from the VOS App Store and select the AMD64 or ARM64 profile.
 Open it from the App Drawer to use the current account's V-Scheduler models.
+
+Imported Ollama models use the thinking controls declared by V-Scheduler. Models with a switch offer only On and Off. Models without reported thinking controls have no selectable depth.
 You can also add third-party providers in Settings. The account menu includes
 **VOS Guide and API** and **Manage Bots**. Projects and settings use the
 application storage selected at installation.

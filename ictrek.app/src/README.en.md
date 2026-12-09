@@ -11,6 +11,8 @@ Choose **Follow VOS** or a fixed language in **Settings → General → Language
 Projects use the VOS storage selected when the app was installed. The project
 menu lets you remove project data. Review the selected scope before confirming.
 
+Imported Ollama models use the thinking controls declared by V-Scheduler. Models with a switch offer only On and Off. Models without a thinking control have no selectable depth. Chat Completions uses reasoning_effort and Responses uses reasoning.effort.
+
 ## Plugins and VOS apps
 
 Open **Plugin Marketplace** from the workspace sidebar. PDF, Word, spreadsheets,
