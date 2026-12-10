@@ -185,7 +185,7 @@ HTTP 状态，错误标识为 `garm_identity_unavailable`、
 
 #### 报销命令接口
 
-在当前项目根目录运行 `python3 /usr/local/lib/zcode/vos-skills/reimbursement/scripts/reimbursement.py <命令>`。可用命令为 `status`、`config`、`init`、`text`、`extract`、`add`、`subjects`、`update`、`list`、`show`、`fill`、`discard`。用 `<命令> --help` 查看参数。建议保存 `init` 返回的申请 ID，后续使用 `--app <ID>`。例如 `fill --app <ID>` 成功时返回 `ok: true`、申请 ID、文件路径及校验结果；业务错误返回 `ok: false`、`code` 和 `errors`，退出码为 2。运行在当前 VOS 用户的隔离项目内；`discard` 会把申请移入项目下的归档，不删除原件。
+在当前项目根目录运行 `python3 /usr/local/lib/zcode/vos-skills/reimbursement/scripts/reimbursement.py <命令>`。可用命令为 `status`、`config`、`init`、`text`、`extract`、`add`、`subjects`、`update`、`list`、`show`、`fill`、`discard`。用 `<命令> --help` 查看参数。建议保存 `init` 返回的申请 ID，后续使用 `--app <ID>`。例如 `fill --app <ID> --review <review>` 成功时返回 `ok: true`、申请 ID、文件路径及校验结果；业务错误返回 `ok: false`、`code` 和 `errors`，退出码为 2。运行在当前 VOS 用户的隔离项目内；`discard` 会把申请移入项目下的归档，不删除原件。
 
 | 命令 | 输入与结果 |
 | --- | --- |
@@ -194,7 +194,7 @@ HTTP 状态，错误标识为 `garm_identity_unavailable`、
 | `extract <PDF>` | 返回 `fields`。无可读铁路 XML 时返回 `no-embedded-xml`，可尝试渲染 PDF 或补录。 |
 | `add <文件> --fields '<JSON>'` | 也接受 `--fields-file <路径>`。发票必填 `invoice_number`（8 或 20 位数字）、`issue_date`（如 `2026-12-01`）和含税金额 `total_with_tax`（十进制元）；可填 `invoice_type`、`seller_name`、`item_name`、`amount`、`tax_amount`、`is_red`（布尔）。返回申请 ID `app`、材料 ID `material` 和明细数 `rows`；同一申请重复材料返回 `duplicate: true`。文件在其他申请中返回 `duplicate-in-other-app`。字段缺失、格式无效或金额不符时按错误提示更正。用 `--kind attachment` 仅存附件。 |
 | `subjects` | 返回模板允许的科目字符串数组 `subjects`。 |
-| `fill --app <ID> [--package]` | 确认后调用。默认只生成 XLSX。加 `--package` 同时生成含 XLSX 和本单原件的 ZIP，返回 `path` 和 `zip_path`。原件缺失返回 `package-material-missing`，存储写入失败返回 `package-failed`。修正后可在同一申请重试。 |
+| `fill --app <ID> --review <review> [--package]` | 确认后调用。默认只生成 XLSX。加 `--package` 同时生成含 XLSX 和本单原件的 ZIP，返回 `path` 和 `zip_path`。原件缺失返回 `package-material-missing`，存储写入失败返回 `package-failed`。修正后可在同一申请重试。 |
 | `discard --app <ID>` | 确认作废后执行。成功返回 `discarded`（申请 ID）及 `archive`（归档路径）。 |
 
 V-Scheduler 的 `model=auto` 使用管理员在「Auto 自动选型 → 推理能力 → 文字识别（OCR）」配置的名单。可勾选多个具体 OCR 模型，也可只勾选 `v-lens-auto`，由 V-Lens 选模型并按识别质量升级重试。V-Scheduler 0.0.177 与 V-Lens 0.1.21 或更新版本支持自动注册 `v-lens-auto`。直接指定这个 ID 可交给 V-Lens 级联，无需改 Scheduler 的 Auto 候选。V-Lens 发票详情也可选「Auto（本机）」后点「重新解析」。聊天模型单独设置。
@@ -206,6 +206,12 @@ Scheduler OCR 使用账户能力凭据访问内部 `POST /v1/ocr`，再应用当
 报销命令沿用现有 VOS 浏览器 HTTP 和 WebSocket 接口。本地 OCR 通过账户网关调用 V-Lens 发票提取，参数为 multipart 的 `file` 和可选的 `model`（默认 `auto`）。单文件最大 10 MiB，请求须有长度且总计不超过 12 MiB。识别只返回字段，不在 V-Lens 创建发票记录。
 
 微信私聊出单后，ZCode 可将同一报销单 `out/` 中回复链接指向的 XLSX 和 ZIP 作为文件消息发送。每个文件上限 10 MiB，最多发送两个。文件在微信中点卡片下载；若发送失败，从同一 ZCode 项目的「查看文件」下载。发送仅在绑定的微信私聊中发起任务时触发，沿用该会话的既有权限，未新增公开下载 API。
+
+核对预览时可查看报销制度节选配置给出的限额和科目提示。出差住宿、异地工作餐、加班交通与加班工作餐按已确认的人次或天数计算。拆分的同一笔费用合并核算。超标时提示核对审批要求，保留原金额。Excel 的合计、结算和科目汇总可直接在 V-Office 预览，备用工作表默认隐藏。
+
+会话应始终使用当前报销编号。发送「发完了」后核对预览，再单独发「确认出单」。更正金额、科目或原件后先重新核对。已登记项目中的同一 20 位数电票即使更换图片或 PDF，也只登记一次。可让助手查看当前账户的报销台账。旧项目打开后运行一次报销 `status` 即可纳入台账。微信文件超过 10 MiB 时，使用原 VOS 账户打开应用并从会话或项目文件下载。
+
+`preview --app <ID>` 校验本单并返回 `app`、`review` 和含 `totals`、`warnings` 的 `receipt`。确认后调用 `fill --app <ID> --review <review> [--package]`。未指定申请 ID 返回 `app-required`，预览校验值缺失或已变化返回 `review-required`。无法读取 PDF 页数时返回 `pdf-page-count-unavailable`，核对后用 `update --app <ID> --header pages=<总页数>` 填写。 `ledger` 返回 `items`，含申请 ID、项目路径、状态、更新时间和导出记录，限当前 VOS 账户已登记项目。台账无法读取时返回 `ledger-unavailable`。既有浏览器 HTTP 和 WebSocket 契约保持兼容。
 
 ### 机器人渠道
 

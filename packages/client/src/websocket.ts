@@ -95,14 +95,22 @@ export function connectViaWebSocket(
       settled = true;
       options?.onOpenSocket?.(ws);
       const socket = wrapBrowserWebSocket(ws);
-      resolve(connectViaProtocol(new SocketProtocol(socket), { vosVoiceInput: options?.vosVoiceInput }));
+      resolve(connectViaProtocol(new SocketProtocol(socket), {
+        vosVoiceInput: options?.vosVoiceInput,
+        windowControllerService: false,
+      }));
     });
   });
 }
 
 export function connectViaProtocol(
   protocol: IMessagePassingProtocol,
-  options: { windowProjectDirectory?: boolean; signal?: AbortSignal; vosVoiceInput?: boolean } = {},
+  options: {
+    windowProjectDirectory?: boolean;
+    windowControllerService?: boolean;
+    signal?: AbortSignal;
+    vosVoiceInput?: boolean;
+  } = {},
 ): IServiceAccessor {
   const client = new ChannelClient(protocol);
   // bridge 只释放传输时，旧 RPC 会永久等待，发送前已 claim 的草稿也无法进入失败恢复。

@@ -49,6 +49,11 @@ your account has access. You can upload a copy to V-Office for online editing.
 For commands and the full workflow, open **Model connections → VOS Guide
 and API → Reimbursement and V-Lens**.
 
+Review the policy notices for expense subjects and limits before confirming. Lodging, travel meals, overtime transportation and overtime meals use the confirmed number of person-days or meals. Split bills for the same period can be checked together. The workflow flags amounts requiring review and preserves the actual amounts. V-Office can preview workbook totals, settlement and subject summaries. Spare worksheet tabs are hidden.
+
+Keep the current report ID throughout the conversation. After sending “All files sent,” check the preview and send “Confirm export” as a separate message. Review again after changing the amount, subject or source files. The same 20-digit electronic invoice is accepted only once across registered projects, including when its image or PDF changes. Ask the assistant to list the current account’s reimbursement ledger. To include an older project, open it and run reimbursement `status` once. If a WeChat file exceeds 10 MiB, open the app with the original VOS account and download it from the conversation or project files.
+
+
 ## API
 
 The VOS entry point is `/app/com.ictrek.zcode/`. The browser obtains an

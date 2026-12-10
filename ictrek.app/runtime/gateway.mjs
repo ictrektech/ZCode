@@ -111,8 +111,10 @@ async function login(req, res) {
   }
   inferenceAuth.remember(record.subject, input.refresh_token);
   const ttl = Number.isFinite(input.expires_in) ? Math.max(1, Math.min(input.expires_in, 900)) : 900;
+  const runtime = tenants.get(record.subject);
+  if (runtime) runtime.vosOrigin = req.headers.origin;
   sessions.set(id, {
-    record, token: input.access_token, expires: Date.now() + ttl * 1000,
+    record, origin: req.headers.origin, token: input.access_token, expires: Date.now() + ttl * 1000,
     sockets: same ? previous.sockets : new Set(),
   });
   const secure = req.headers["x-forwarded-proto"] === "https" ? "; Secure" : "";
@@ -121,14 +123,14 @@ async function login(req, res) {
   });
 }
 
-function upstreamToken(tenant) {
+function upstreamSession(tenant) {
   const now = Date.now();
   let newest;
   for (const session of sessions.values()) {
     if (session.record.subject !== tenant.record.subject || session.expires <= now) continue;
     if (!newest || session.expires > newest.expires) newest = session;
   }
-  return newest?.token;
+  return newest;
 }
 
 async function spawnTenant(runtime) {
@@ -454,7 +456,15 @@ const capabilities = createServer(async (req, res) => {
     const schedulerOcr = req.method === "POST" && url.pathname === "/v1/ocr";
     const schedulerModel = (req.method === "GET" && url.pathname === "/v1/models") ||
       (req.method === "POST" && inferencePaths.has(url.pathname));
-    let token = runtime && upstreamToken(runtime);
+    const browser = runtime && upstreamSession(runtime);
+    if (req.method === "GET" && url.pathname === "/reimbursement/app-link") {
+      const origin = browser?.origin ?? runtime?.vosOrigin;
+      if (browser?.origin) runtime.vosOrigin = browser.origin;
+      return origin
+        ? json(res, 200, { url: new URL("/#/app/app-drawer/com.ictrek.zcode/zcode", origin).href })
+        : json(res, 401, { error: "vos_session_required" });
+    }
+    let token = browser?.token;
     if (!token && runtime && (schedulerModel || schedulerOcr)) {
       try {
         token = await inferenceAuth.tokenFor(runtime.record.subject);

@@ -1,6 +1,6 @@
 import { isZCodeAgentModelSelectionBasisUnsupportedError } from "#src/zcode-agent/zcodeAgentErrors.js";
 import { replyToBotChannel } from "#src/bots/channelReply.js";
-import { getReimbursementAttachments } from "#src/bots/reimbursementAttachments.js";
+import { confirmsReimbursement, getReimbursementAttachments, vosReimbursementAppLink } from "#src/bots/reimbursementAttachments.js";
 import {
   BotAdminRequiredError,
   BotReplyError,
@@ -772,7 +772,7 @@ export function createBotsService(
     }
   >();
   const privateReconciliations = new Map<string, Promise<void>>();
-  const privateImTraces = new Set<string>();
+  const privateImTraces = new Map<string, boolean>();
   const watchStarts = new Map<string, Promise<void>>();
   const privateWatches = new Map<string, { signature: string; key: string }>();
   const forwardedTaskEvents = new WeakSet<object>();
@@ -5805,7 +5805,9 @@ export function createBotsService(
                 : "done",
           );
         }
-        privateImTraces.delete(JSON.stringify([streamSubscriptionKey, event.traceId]));
+        const traceKey = JSON.stringify([streamSubscriptionKey, event.traceId]);
+        const reimbursementConfirmed = privateImTraces.get(traceKey) === true;
+        privateImTraces.delete(traceKey);
         runningTasks.delete(event.taskId);
         liveStatusProgressByTaskId.delete(event.taskId);
         stopTyping(event.taskId);
@@ -5942,6 +5944,7 @@ export function createBotsService(
           bot.provider === "weixin" &&
           persistentPrivate &&
           imInteractionRun &&
+          reimbursementConfirmed &&
           process.env.ZCODE_VOS_CAPABILITY_URL &&
           !parseRemoteWorkspaceIdentity(context.workspaceIdentity ?? "") &&
           !/stop|cancel|interrupt|abort/iu.test(event.stopReason) &&
@@ -5952,10 +5955,10 @@ export function createBotsService(
           const assistantText = assistantParts
             .flatMap((part) => (part.type === "content" ? [part.content] : []))
             .join("\n");
-          const attachments = await getReimbursementAttachments(assistantText, context.workspacePath)
-            .catch(() => []);
+          const { files, oversized } = await getReimbursementAttachments(assistantText, context.workspacePath)
+            .catch(() => ({ files: [], oversized: [] }));
           let attachmentFailed = false;
-          for (const attachment of attachments) {
+          for (const attachment of files) {
             if (!(await isPrivateAuthorized())) break;
             try {
               const data = await readFile(attachment.path);
@@ -5966,6 +5969,13 @@ export function createBotsService(
             } catch {
               attachmentFailed = true;
             }
+          }
+          if (oversized.length && await isPrivateAuthorized()) {
+            const appLink = await vosReimbursementAppLink().catch(() => undefined);
+            const hint = locale === "en-US"
+              ? `${oversized.join(", ")} exceeds Weixin's 10 MiB limit. Download it from the project files in ZCode.`
+              : `${oversized.join("、")}超过微信单文件 10 MiB 上限，请从 ZCode 的项目文件下载。`;
+            await sendOutbound(bot, createOutbound(actor, [hint, appLink].filter(Boolean).join("\n")), isPrivateAuthorized);
           }
           if (attachmentFailed) {
             await sendTaskOutbound(
@@ -7247,8 +7257,10 @@ export function createBotsService(
     botDeliveryTarget?: ZCodeAutomationBotDeliveryTarget,
     modelSelection?: ModelSelection,
     modelSelectionBasis?: ModelSelection,
+    reimbursementConfirmed = false,
   ): void {
-    privateImTraces.add(JSON.stringify([taskStreamKey(context, actor), traceId]));
+    const traceKey = JSON.stringify([taskStreamKey(context, actor), traceId]);
+    privateImTraces.set(traceKey, reimbursementConfirmed);
     streamSubscriptions.get(taskStreamKey(context, actor))?.imInput();
     // 私聊常驻订阅不再随每轮建立；必须在本次输入派发前接管 Typing，
     // 否则回调收尾会将它当作短命令表情立即删除。终态/交互等待沿用原清理路径。
@@ -7287,6 +7299,7 @@ export function createBotsService(
         });
       })
       .catch(async (error) => {
+        privateImTraces.delete(traceKey);
         const message = error instanceof Error ? error.message : String(error);
         const locale = await readMessageLocale();
         const userFacingMessage = formatUserFacingBotError(error, locale);
@@ -7978,6 +7991,8 @@ export function createBotsService(
         preparedMessage.zcodeAttachments,
         resolveAutomationBotDeliveryTarget(message.actor),
         submissionDraftOptions.modelSelection,
+        undefined,
+        message.actor.provider === "weixin" && confirmsReimbursement(message.text),
       );
       return [];
     }
@@ -8040,6 +8055,7 @@ export function createBotsService(
       resolveAutomationBotDeliveryTarget(message.actor),
       effectiveSelection,
       originalSelection ?? undefined,
+      message.actor.provider === "weixin" && confirmsReimbursement(message.text),
     );
     return [];
   }
