@@ -176,8 +176,9 @@ Retrieval runs only when sending an explicitly referenced knowledge base.
 A failed lookup keeps the draft available for retry. A lookup finishing after
 a change of draft scope is discarded. An empty result can be
 sent and must be identified as empty. Evidence is delimited data and existing
-model/provider selection still applies. Gateway identity is authoritative for
-both calls. The frontend never stores an upstream credential. The browser
+model/provider selection still applies. The gateway gives HybRAG up to 60 seconds for retrieval. The composer allows
+up to 90 seconds to cover the request and VOS identity exchange. Gateway
+identity is authoritative for both calls. The frontend never stores an upstream credential. The browser
 acceptance covers filtering by name, two accounts with different catalogs,
 keyboard selection, citations, permission revocation, missing HybRAG, and an
 ordinary message with no knowledge-base reference. Other VOS entries keep

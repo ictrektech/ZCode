@@ -21,7 +21,8 @@ export async function queryHybragMention(base, bearer, input) {
     },
     ...(search ? { body: JSON.stringify({ knowledge_base_ids: [...new Set(idList)], query, match_count: maxSources }) } : {}),
     redirect: "error",
-    signal: AbortSignal.timeout(30_000),
+    // 实装的 HybRAG 检索可能略超 30 秒。为上游返回的结果留出时间。
+    signal: AbortSignal.timeout(search ? 60_000 : 30_000),
   });
   if (!response.ok) {
     const status = [401, 403, 404, 429].includes(response.status) ? response.status : 502;

@@ -357,5 +357,7 @@ headers. HTTP 405 `method_not_allowed` means check the method.
 `hybrag_request_failed` may return 401, 403, 404 or 429 from HybRAG. Check sign-in,
 access or service availability, or retry later for 429. HTTP 502
 `hybrag_request_failed` or `hybrag_unavailable` indicates an unexpected response
-or unavailable upstream. The gateway bounds upstream calls and sends
-`Cache-Control: no-store`.
+or unavailable upstream. The gateway allows up to 30 seconds for the
+knowledge-base list and 60 seconds for a search, plus up to 25 seconds to
+exchange the VOS identity. The composer waits up to 90 seconds for a search.
+Responses include `Cache-Control: no-store`.

@@ -48,6 +48,7 @@ if (process.argv[2] === "catalog") {
           res.statusCode = 403;
           return res.end("{}");
         }
+        if (input.query === "slow synthetic") await new Promise(resolve => setTimeout(resolve, 31_000));
         return res.end(JSON.stringify({ success: true, data: [{ knowledge_title: "Synthetic source", content: input.query }] }));
       }
     }
@@ -155,9 +156,16 @@ if (process.argv[2] === "catalog") {
   const isolated = cookie(await login("b"));
   assert.deepEqual(await (await knowledge(isolated)).json(), { data: [{ id: "b", name: "Catalog b" }] });
   assert.equal((await knowledge(isolated, { ids: ["a"], query: "synthetic" })).status, 403);
-  assert.deepEqual(await (await knowledge(a, { ids: ["a"], query: "synthetic" })).json(), {
-    data: [{ title: "Synthetic source", content: "synthetic" }],
-  });
+  const serviceSearches = await Promise.all([
+    knowledge(a, { ids: ["a"], query: "synthetic" }),
+    knowledge(a, { ids: ["a"], query: "slow synthetic" }),
+  ]);
+  for (const [i, result] of serviceSearches.entries()) {
+    assert.equal(result.status, 200);
+    assert.deepEqual(await result.json(), {
+      data: [{ title: "Synthetic source", content: i === 0 ? "synthetic" : "slow synthetic" }],
+    });
+  }
   const firstInfo = await get("api/server-info", a);
   assert.equal(firstInfo.status, 200);
   const aWorkspace = (await firstInfo.json()).workspaces[0].path;

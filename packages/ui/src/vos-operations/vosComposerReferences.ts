@@ -44,7 +44,8 @@ export async function resolveVosKnowledgeMention(text: string) {
     credentials: "same-origin",
     headers: { "x-zcode-vos": "1", "content-type": "application/json" },
     body: JSON.stringify({ ids, query }),
-    signal: AbortSignal.timeout(35_000),
+    // 包含网关的 VOS 身份交换与 HybRAG 检索上限。
+    signal: AbortSignal.timeout(90_000),
   });
   if (!response.ok) throw new Error("Knowledge search unavailable");
   const { data } = (await response.json()) as { data: { title: string; content: string }[] };
