@@ -34,6 +34,15 @@ plugin targets macOS KiCad 10. Zotero expects a local Zotero application.
 GitHub and GitLab skills require their respective CLI and service authorization.
 Publishing through the ZCode Sites plugin uses the ZCode Sites service.
 
+Type `@` in the conversation input and choose a name under **HybRAG knowledge
+bases**. Type a question after the reference and send. zcode searches the selected
+bases under your VOS account before sending the question to the conversation
+model. Use the cited document titles to check the answer. If the lookup fails,
+the question stays in the draft. Check that HybRAG is available and that your
+account can read the selected bases, then try again. **VOS apps** in the same
+menu inserts a skill reference for V-Office, AI Album, Image Studio, PhotoCraft,
+V-Voice, or Gitea/GARM. Enter what you want the app to do after the reference.
+
 From a conversation, ask zcode to list My Documents in V-Office, search a named
 HybRAG knowledge base, list Image Studio models, browse AI Album, or list
 PhotoCraft storage volumes. These integrations use the current VOS account and
@@ -322,3 +331,31 @@ credential and an active VOS session. Multipart is required (415
 `content_length_required`) no greater than 12 MiB (413
 `voice_audio_too_large`). The skill accepts files up to 10 MiB. Check
 V-Scheduler and the selected upstream on discovery and inference failures.
+
+
+### HybRAG composer API
+
+Both endpoints are under `/app/com.ictrek.zcode/_vos/hybrag/`. Send the
+same-origin VOS session cookie and `X-ZCode-VOS: 1`. `GET knowledge-bases`
+takes no parameters and returns JSON `{"data":[{"id":"…","name":"…"}]}` for the
+current account. The list may be empty. `POST search` also requires the same-origin
+`Origin` header and `Content-Type: application/json`. Send
+`{"ids":["<knowledge-base-id>"],"query":"<question>"}`. Supply one to five IDs
+from the list. IDs allow 1–128 ASCII letters, digits, underscores or hyphens.
+Duplicate IDs count toward the request limit and are searched once. The
+trimmed query must contain 1–4,000 UTF-16 code units. The body limit is 16 KiB.
+The JSON response is `{"data":[{"title":"…","content":"…"}]}` with up to six
+matches. A title may be empty. Titles and excerpts are capped at 200 and 1,000
+UTF-16 code units. No matches returns an empty array. Retrieval is read-only.
+The VOS app shortcuts use their existing skill APIs.
+
+On error, JSON contains a string `error`. HTTP 400 `invalid_hybrag_query`
+covers invalid search input or an oversized body. HTTP 401
+`vos_session_required` or `hybrag_identity_unavailable` means reopen zcode
+from VOS. HTTP 403 `invalid_origin_or_content_type` means check request
+headers. HTTP 405 `method_not_allowed` means check the method.
+`hybrag_request_failed` may return 401, 403, 404 or 429 from HybRAG. Check sign-in,
+access or service availability, or retry later for 429. HTTP 502
+`hybrag_request_failed` or `hybrag_unavailable` indicates an unexpected response
+or unavailable upstream. The gateway bounds upstream calls and sends
+`Cache-Control: no-store`.

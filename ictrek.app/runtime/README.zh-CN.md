@@ -30,6 +30,13 @@ Typst 工作台需要其运行环境中的 Typst 可执行文件。当前发布�
 GitHub 和 GitLab 技能需要各自的 CLI 和服务授权。ZCode Sites 通过官方
 ZCode Sites 服务发布网站。
 
+在对话输入框输入 `@`，从「HybRAG 知识库」选择所需的库，在引用标签后
+输入问题并发送。zcode 以当前 VOS 账户检索所选知识库，再把命中片段交给
+会话模型。可以按回答引用的文档标题核对原文。检索失败时草稿会保留。
+确认 HybRAG 可用、账户有权读取所选知识库后重试。同一菜单的「VOS 应用」
+可插入 V-Office、AI 相册、Image Studio、PhotoCraft、V-Voice 或
+Gitea／GARM 技能引用，在引用标签后描述要执行的任务。
+
 在对话中可请 zcode 列出 V-Office「我的文档」、搜索指定 HybRAG
 知识库、查看 Image Studio 模型、浏览 AI Album 或列出 PhotoCraft
 存储卷。对应 VOS 应用需要已安装，且当前账户有访问权限。打开「设置 → MCP 服务器」，在范围菜单中
@@ -271,3 +278,27 @@ Scheduler OCR 使用账户能力凭据访问内部 `POST /v1/ocr`，再应用当
 `content_length_required`，封装后超过 12 MiB 返回 413
 `voice_audio_too_large`。技能接受不超过 10 MiB 的文件。发现或识别失败时，
 请查看 V-Scheduler 和所选模型上游的运行状态。
+
+
+### HybRAG 对话接口
+
+两个接口的路径前缀均为 `/app/com.ictrek.zcode/_vos/hybrag/`。发送
+当前 VOS 同源会话 Cookie 和 `X-ZCode-VOS: 1`。`GET knowledge-bases`
+无需参数，返回当前账户的 `{"data":[{"id":"…","name":"…"}]}`，可为空。
+`POST search` 另需同源 `Origin` 和 `Content-Type: application/json`。
+请求体示例为 `{"ids":["<知识库 ID>"],"query":"<问题>"}`。必填一至
+五个知识库 ID，只允许 1–128 位 ASCII 字母、数字、下划线和连字符。
+重复 ID 计入上限，同一 ID 只检索一次。问题去掉首尾空白后须为 1–4,000 个
+UTF-16 代码单元，请求体上限 16 KiB。响应为
+`{"data":[{"title":"…","content":"…"}]}`，最多六条命中。标题可空，标题和
+片段分别截取至 200 和 1,000 个 UTF-16 代码单元。无命中返回空数组。
+检索为只读操作。其他 VOS 应用引用沿用对应技能接口。
+
+错误响应的 `error` 为字符串。400 `invalid_hybrag_query` 表示参数无效
+或请求体过大。401 `vos_session_required` 或 `hybrag_identity_unavailable`
+表示需从 VOS 重新打开 zcode。403 `invalid_origin_or_content_type` 表示请求
+头不符合要求。405 `method_not_allowed` 表示请求方法错误。HybRAG 返回
+401、403、404 或 429 时，错误为 `hybrag_request_failed`。检查登录、权限
+或服务是否可用，遇到 429 可稍后重试。502 `hybrag_unavailable` 或
+`hybrag_request_failed` 表示上游不可用或响应异常。网关限制上游请求时间，
+响应均设置 `Cache-Control: no-store`。

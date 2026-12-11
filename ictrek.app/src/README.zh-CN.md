@@ -24,6 +24,13 @@ Typst 工作台需要其运行环境中的 Typst 可执行文件。当前发布�
 GitHub 和 GitLab 技能需要各自的 CLI 和服务授权。ZCode Sites 通过官方
 ZCode Sites 服务发布网站。
 
+在对话输入框输入 `@`，从「HybRAG 知识库」选择所需的库，在引用标签后
+输入问题并发送。zcode 以当前 VOS 账户检索所选知识库，再把命中片段交给
+会话模型。可以按回答引用的文档标题核对原文。检索失败时草稿会保留。
+确认 HybRAG 可用、账户有权读取所选知识库后重试。同一菜单的「VOS 应用」
+可插入 V-Office、AI 相册、Image Studio、PhotoCraft、V-Voice 或
+Gitea／GARM 技能引用，在引用标签后描述要执行的任务。
+
 在对话中可请 zcode 列出 V-Office「我的文档」、搜索指定 HybRAG
 知识库、查看 Image Studio 模型、浏览 AI Album 或列出 PhotoCraft
 存储卷。对应 VOS 应用需要已安装，且当前账户有访问权限。打开「设置 → MCP 服务器」，在范围菜单中
@@ -85,3 +92,27 @@ VOS 账户的权限。第三方供应商仍通过 ZCode 的既有接口配置。
 | POST /execute | 必填字符串 `confirmation` 和 `targetId`。核对具体对象后提交预览中的确认码和完整 ID。返回 `action`、`id` 和 `taskId`（重启任务 ID，清理时为 null）。受理重启后可重新查看应用状态。确认码单次使用，失败后应重新查看状态及预览。 |
 
 节点和部署诊断使用 `GET /nodes`、`/nodes/apps`、`/nodes/diagnose`、`/backends`、`/backend-diagnose`、`/backend-logs`、`/deployments` 与 `/issues`。通过 `/preview` 向节点、后端或部署提交操作时，使用清单对应 ID。支持的操作还包括 `node-rescan`、`node-drain`、`node-undrain`、`node-revoke`、`backend-start`、`backend-stop`、`deployment-start`、`deployment-stop`。每次请求都会校验 VOS 管理员身份，执行前会再次校验目标。HTTP 401 表示需登录，403 表示权限不足或授权失效，409 表示目标或确认已过期。
+
+
+### HybRAG 对话接口
+
+两个接口的路径前缀均为 `/app/com.ictrek.zcode/_vos/hybrag/`。发送
+当前 VOS 同源会话 Cookie 和 `X-ZCode-VOS: 1`。`GET knowledge-bases`
+无需参数，返回当前账户的 `{"data":[{"id":"…","name":"…"}]}`，可为空。
+`POST search` 另需同源 `Origin` 和 `Content-Type: application/json`。
+请求体示例为 `{"ids":["<知识库 ID>"],"query":"<问题>"}`。必填一至
+五个知识库 ID，只允许 1–128 位 ASCII 字母、数字、下划线和连字符。
+重复 ID 计入上限，同一 ID 只检索一次。问题去掉首尾空白后须为 1–4,000 个
+UTF-16 代码单元，请求体上限 16 KiB。响应为
+`{"data":[{"title":"…","content":"…"}]}`，最多六条命中。标题可空，标题和
+片段分别截取至 200 和 1,000 个 UTF-16 代码单元。无命中返回空数组。
+检索为只读操作。其他 VOS 应用引用沿用对应技能接口。
+
+错误响应的 `error` 为字符串。400 `invalid_hybrag_query` 表示参数无效
+或请求体过大。401 `vos_session_required` 或 `hybrag_identity_unavailable`
+表示需从 VOS 重新打开 zcode。403 `invalid_origin_or_content_type` 表示请求
+头不符合要求。405 `method_not_allowed` 表示请求方法错误。HybRAG 返回
+401、403、404 或 429 时，错误为 `hybrag_request_failed`。检查登录、权限
+或服务是否可用，遇到 429 可稍后重试。502 `hybrag_unavailable` 或
+`hybrag_request_failed` 表示上游不可用或响应异常。网关限制上游请求时间，
+响应均设置 `Cache-Control: no-store`。

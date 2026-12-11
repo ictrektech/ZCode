@@ -116,6 +116,8 @@ import {
 import type { LexicalChatInputHandle } from "@/LexicalChatInput.js";
 import { ChatPromptEditor } from "@/prompt-editor/ChatPromptEditor.js";
 import { usePromptEditorDragState } from "@/prompt-editor/usePromptEditorDragState.js";
+import { resolveVosKnowledgeMention } from "@/vos-operations/index.js";
+import { toast } from "@/components/ui/toast.js";
 import { useZCodeIntl } from "@/i18n/IntlProvider.js";
 import { advanceComposerDraftRevision } from "@/v4/composer/composerDraftRevision.js";
 import type { AppSlashCommand } from "@/slashCommandHelpers.js";
@@ -678,7 +680,7 @@ function ConversationComposerImpl({
     setTargetSelectionPending(pending);
   }, []);
   const disabled = disabledProp || !remoteAvailable || targetSelectionPending;
-  const { intl, locale } = useZCodeIntl();
+  const { intl, locale, systemLocaleSource } = useZCodeIntl();
   const services = useOptionalServices();
   const conversationTelemetry = useScopedConversationTelemetrySupervisor({
     workspacePath,
@@ -1557,6 +1559,7 @@ function ConversationComposerImpl({
           requestedDelivery,
         );
       }
+      const knowledgeTarget = draftTargetRef.current;
       const submittedAt = performance.timeOrigin + performance.now();
       // IME 候选期间 textRef 尚未接收最终 onChange；提交必须与 claim/恢复共用 Lexical 快照。
       const submittedDraft = snapshotDraftOfEditor();
@@ -1838,12 +1841,35 @@ function ConversationComposerImpl({
         // 里没有任何东西解析它），唯一作用是驱动一个已被产品裁掉的 chip，代价却是把一个
         // share URL 塞进发给模型的正文。模型侧内容由隐藏的 shared_context 消息经
         // inputIntent.sharedContextRefs 注入，与正文无关。
+        const sameKnowledgeTarget = () => {
+          const current = draftTargetRef.current;
+          return composerMountedRef.current &&
+            current.scopeToken === knowledgeTarget.scopeToken &&
+            current.scopeId === knowledgeTarget.scopeId &&
+            current.workspacePath === knowledgeTarget.workspacePath &&
+            current.workspaceIdentity === knowledgeTarget.workspaceIdentity;
+        };
+        const knowledgeContext = systemLocaleSource === "vos"
+          ? await resolveVosKnowledgeMention(trimmed).catch((error: unknown) => {
+              if (sameKnowledgeTarget()) {
+                toast(
+                  locale.startsWith("zh")
+                    ? "HybRAG 检索失败。请检查知识库权限，确认已输入问题后重试。"
+                    : "HybRAG search failed. Check access and enter a question before retrying.",
+                  { variant: "warning" },
+                );
+              }
+              throw error;
+            })
+          : null;
+        // 用户可能在检索期间切换会话。旧请求结果不能继续提交给已切换的编辑器。
+        if (knowledgeContext && !sameKnowledgeTarget()) throw new Error("HybRAG draft target changed");
         const promptText = serializeComposerPromptContexts(trimmed, {
           codeComments: currentCodeCommentContexts,
           conversationSelections: [],
           webElements: currentWebElementContexts,
           pptxElements: currentPptxElementReferences,
-          pluginUiContexts: currentPluginUiContexts,
+          pluginUiContexts: knowledgeContext ? [...currentPluginUiContexts, knowledgeContext] : currentPluginUiContexts,
         });
         const contextAttachmentCount =
           countComposerPromptContexts({
@@ -1975,6 +2001,8 @@ function ConversationComposerImpl({
     },
     [
       settleVoiceInput,
+      systemLocaleSource,
+      locale,
       recoveryCommand,
       recoveryAllowed,
       uiStore,

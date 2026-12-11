@@ -31,6 +31,7 @@ import {
 } from "./components/MentionPanel.js";
 import {
   buildVisibleMentionGroups,
+  filterMentionItems,
   hasMentionQuery,
   MENTION_DEFAULT_GROUP_PREVIEW_LIMIT,
   MENTION_FILES_ONLY_DEFAULT_PREVIEW_LIMIT,
@@ -51,6 +52,8 @@ import { usePluginsMentionProvider } from "./providers/pluginsMentionProvider.js
 import { useSessionsMentionProvider } from "./providers/sessionsMentionProvider.js";
 import { useSkillsMentionProvider } from "./providers/skillsMentionProvider.js";
 import { useWhiteboardMentionProvider } from "./providers/whiteboardMentionProvider.js";
+import { useVosKnowledgeBases, vosKnowledgeMentionMarkdown } from "@/vos-operations/index.js";
+import { buildSkillMentionMarkdown } from "./mentionMarkdown.js";
 import type { MentionItem } from "./mentionTypes.js";
 import {
   getActivePromptInputTokenReplacementRange,
@@ -149,7 +152,7 @@ export function MentionPlugin({
   onWhiteboardMentionSelected,
 }: MentionPluginProps & { provider: ZCodeProvider }) {
   const [editor] = useLexicalComposerContext();
-  const { intl } = useZCodeIntl();
+  const { intl, locale, systemLocaleSource } = useZCodeIntl();
   const draftProjectId = useZCodeSessionStore(
     (state) => state.getWorkspaceState(workspacePath, workspaceIdentity).draftProjectId,
   );
@@ -247,6 +250,61 @@ export function MentionPlugin({
     enabled: isOpen && isContextTrigger,
   });
 
+  const showVos = isOpen && isContextTrigger && systemLocaleSource === "vos";
+  const knowledgeBases = useVosKnowledgeBases(showVos);
+  const vosGroups = useMemo<MentionResultGroup<MentionItem>[]>(() => {
+    if (!showVos) return [];
+    const chinese = locale.startsWith("zh");
+    const knowledgeItems = (knowledgeBases?.data ?? []).map(({ id, name }): MentionItem => ({
+      id: `vos-hybrag:${id}`,
+      value: id,
+      label: name,
+      category: "extensions",
+      description: "HybRAG",
+      keywords: ["HybRAG", "知识库", "knowledge"],
+      markdown: vosKnowledgeMentionMarkdown(name, id),
+    }));
+    const apps = [
+      ["V-Office", "vos-office", "文档", "Documents"],
+      ["AI Album", "vos-album", "AI 相册", "Photos and albums"],
+      ["Image Studio", "vos-image-studio", "图像生成", "Image generation"],
+      ["PhotoCraft", "vos-photocraft", "图片与存储", "Photos and storage"],
+      ["V-Voice", "vos-voice", "语音转写", "Transcription"],
+      ["Gitea / GARM", "vos-ci", "仓库与 Runner", "Repositories and runners"],
+    ].map(([name = "", skill = "", zh = "", en = ""]): MentionItem => ({
+      id: `vos-app:${skill}`,
+      value: skill,
+      label: name,
+      description: chinese ? zh : en,
+      keywords: ["vos", skill],
+      category: "extensions",
+      markdown: buildSkillMentionMarkdown(skill, `/usr/local/lib/zcode/vos-skills/${skill}/SKILL.md`),
+    }));
+    return [
+      {
+        id: "vos-hybrag",
+        title: chinese ? "HybRAG 知识库" : "HybRAG knowledge bases",
+        items: filterMentionItems(knowledgeItems, deferredActiveQuery),
+        showHeader: true,
+        loading: knowledgeBases === null,
+        errorText: null,
+        noticeText: knowledgeBases?.error && !deferredActiveQuery
+          ? (chinese ? "暂时无法加载知识库" : "Knowledge bases are unavailable")
+          : null,
+        emptyText: "",
+      },
+      {
+        id: "vos-apps",
+        title: chinese ? "VOS 应用" : "VOS apps",
+        items: filterMentionItems(apps, deferredActiveQuery),
+        showHeader: true,
+        loading: false,
+        errorText: null,
+        emptyText: "",
+      },
+    ];
+  }, [deferredActiveQuery, knowledgeBases, locale, showVos]);
+
   const panelGroups = useMemo<MentionResultGroup<MentionItem>[]>(() => {
     if (activeTrigger?.trigger === "#" && sessionsResult.groups?.length) {
       return buildVisibleMentionGroups(
@@ -306,10 +364,11 @@ export function MentionPlugin({
     return buildVisibleMentionGroups([
       ...(activeTrigger?.trigger === "@" && skillsResult.items.length ? [groupsById.skills] : []),
       ...getMentionPanelGroupOrder(activeTrigger?.trigger).map((groupId) => groupsById[groupId]),
-      ...(activeTrigger?.trigger === "@" ? extensionGroups : []),
+      ...(activeTrigger?.trigger === "@" ? [...vosGroups, ...extensionGroups] : []),
     ]);
   }, [
     extensionGroups,
+    vosGroups,
     fileResult.emptyText,
     fileResult.error,
     fileResult.items,

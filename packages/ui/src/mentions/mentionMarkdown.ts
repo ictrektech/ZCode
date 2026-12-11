@@ -239,7 +239,7 @@ export function parseMentionMarkdown(content: string): MentionTextPart[] {
     // 旧 session_ 引用必须继续显示为会话；按 sess_ 单前缀判断会误落入文件分支。
     if (/^#(?:sess|session)_[a-zA-Z0-9._-]+$/.test(destination)) {
       parts.push({ type: "session", label: label.startsWith("#") ? label.slice(1) : label });
-    } else if (destination.startsWith(ELEMENT_MENTION_SCHEME)) {
+    } else if (destination.startsWith(ELEMENT_MENTION_SCHEME) || destination.startsWith("#vos-hybrag/")) {
       parts.push({ type: "element", label: label.startsWith("@") ? label.slice(1) : label });
     } else if (destination.startsWith("plugin://")) {
       // Plugin 引用链接绝不能落入 file 分支或被当外链处理；

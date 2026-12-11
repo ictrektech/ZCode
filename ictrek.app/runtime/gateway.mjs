@@ -10,6 +10,7 @@ import { upsertUser } from "./users.mjs";
 import { verifyVosToken } from "./vos-auth.mjs";
 import { createVosInferenceAuth } from "./vos-inference-auth.mjs";
 import { schedulerModels } from "./scheduler-models.mjs";
+import { queryHybragMention } from "./vos-hybrag.mjs";
 import { readAlbumKey, setAlbumKey, vosAppTarget } from "./vos-apps.mjs";
 import { discoverVoice, voiceTranscriptionTarget } from "./vos-voice.mjs";
 import { ciRoute, queryGarm } from "./vos-ci.mjs";
@@ -283,6 +284,36 @@ const web = createServer(async (req, res) => {
           : json(res, reply.status, { error: "gitea_diagnostics_failed" });
       } catch {
         return json(res, 502, { error: "ci_unavailable" });
+      }
+    }
+    if (path === "_vos/hybrag/knowledge-bases" || path === "_vos/hybrag/search") {
+      const session = sessionFor(req);
+      if (!session) return json(res, 401, { error: "vos_session_required" });
+      const search = path.endsWith("/search");
+      if (req.method !== (search ? "POST" : "GET")) {
+        return json(res, 405, { error: "method_not_allowed" });
+      }
+      if (req.headers["x-zcode-vos"] !== "1" ||
+          (req.headers["sec-fetch-site"] && req.headers["sec-fetch-site"] !== "same-origin") ||
+          (search && (!browserOriginAllowed(req) || req.headers["content-type"] !== "application/json"))) {
+        return json(res, 403, { error: "invalid_origin_or_content_type" });
+      }
+      let input;
+      if (search) {
+        try { input = await readSmallJson(req); }
+        catch { return json(res, 400, { error: "invalid_hybrag_query" }); }
+        if (!input || typeof input !== "object") return json(res, 400, { error: "invalid_hybrag_query" });
+      }
+      try {
+        const bearer = await getHybragToken(session, session.token);
+        if (!bearer) return json(res, 401, { error: "hybrag_identity_unavailable" });
+        const result = await queryHybragMention(hybrag, bearer, input);
+        if (sessionFor(req)?.record.subject !== session.record.subject) {
+          return json(res, 401, { error: "vos_session_required" });
+        }
+        return json(res, result.status, result.body);
+      } catch {
+        return json(res, 502, { error: "hybrag_unavailable" });
       }
     }
     if (path === "_vos/album-connection") {

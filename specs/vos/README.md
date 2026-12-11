@@ -144,3 +144,41 @@ to two linked XLSX or ZIP files, each at most 10 MiB, as native file messages.
 Only outputs from the completed report in the authorized local workspace are
 eligible. Delivery reuses the bound Weixin recipient and conversation token.
 Workspace links still work from ZCode. No public download API is added.
+
+## VOS references in the composer
+
+The VOS composer adds **HybRAG knowledge bases** and **VOS apps** to the
+existing `@` picker. The picker owns its transient list. It gets knowledge
+base names and IDs from the current browser session and reloads them when
+reopened. Typing filters the list locally. The editor stores the selected ID
+with the display label. The other app entries insert explicit bundled skill
+references for V-Office, AI Album, Image Studio, PhotoCraft, V-Voice, and
+Gitea/GARM. Those entries use the corresponding app's existing access rules
+and require that app to be available on VOS.
+
+```mermaid
+sequenceDiagram
+    participant Editor
+    participant Gateway as VOS gateway
+    participant HybRAG
+    participant Conversation
+    Editor->>Gateway: Open picker using session cookie
+    Gateway->>HybRAG: List with current VOS identity
+    HybRAG-->>Editor: Visible IDs and labels via gateway
+    Editor->>Editor: Save selected ID in draft
+    Editor->>Gateway: Submit question and selected IDs
+    Gateway->>HybRAG: Retrieve under same identity
+    HybRAG-->>Editor: Bounded evidence via gateway
+    Editor->>Conversation: Send draft with evidence using existing admission
+```
+
+Retrieval runs only when sending an explicitly referenced knowledge base.
+A failed lookup keeps the draft available for retry. A lookup finishing after
+a change of draft scope is discarded. An empty result can be
+sent and must be identified as empty. Evidence is delimited data and existing
+model/provider selection still applies. Gateway identity is authoritative for
+both calls. The frontend never stores an upstream credential. The browser
+acceptance covers filtering by name, two accounts with different catalogs,
+keyboard selection, citations, permission revocation, missing HybRAG, and an
+ordinary message with no knowledge-base reference. Other VOS entries keep
+the existing skill flow and tool permissions.

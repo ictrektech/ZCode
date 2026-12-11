@@ -32,6 +32,25 @@ if (process.argv[2] === "catalog") {
       res.statusCode = 401;
       return res.end("{}");
     }
+    if (req.url === "/api/v1/auth/vos-token-exchange" && identity) {
+      return res.end(JSON.stringify({ token: "hybrag-" + identity }));
+    }
+    if (token === "hybrag-a" || token === "hybrag-b") {
+      const id = token.slice(-1);
+      if (req.url === "/api/v1/knowledge-bases") {
+        return res.end(JSON.stringify({ success: true, data: [{ id, name: "Catalog " + id, internal: true }] }));
+      }
+      if (req.url === "/api/v1/knowledge-search" && req.method === "POST") {
+        const chunks = [];
+        for await (const chunk of req) chunks.push(chunk);
+        const input = JSON.parse(Buffer.concat(chunks));
+        if (input.knowledge_base_ids.length !== 1 || input.knowledge_base_ids[0] !== id) {
+          res.statusCode = 403;
+          return res.end("{}");
+        }
+        return res.end(JSON.stringify({ success: true, data: [{ knowledge_title: "Synthetic source", content: input.query }] }));
+      }
+    }
     if (req.url === "/api/v1/auth/vos") {
       const chunks = [];
       for await (const chunk of req) chunks.push(chunk);
@@ -125,6 +144,20 @@ if (process.argv[2] === "catalog") {
   const same = await login("a", a);
   assert.equal(cookie(same), a);
   assert.equal((await same.json()).same, true);
+  const knowledge = (cookie, body) => fetch(url + "_vos/hybrag/" + (body ? "search" : "knowledge-bases"), {
+    method: body ? "POST" : "GET",
+    headers: { cookie, "x-zcode-vos": "1", ...(body ? { origin, "content-type": "application/json" } : {}) },
+    ...(body ? { body: JSON.stringify(body) } : {}),
+  });
+  assert.equal((await get("_vos/hybrag/knowledge-bases")).status, 401);
+  assert.equal((await get("_vos/hybrag/knowledge-bases", a)).status, 403);
+  assert.deepEqual(await (await knowledge(a)).json(), { data: [{ id: "a", name: "Catalog a" }] });
+  const isolated = cookie(await login("b"));
+  assert.deepEqual(await (await knowledge(isolated)).json(), { data: [{ id: "b", name: "Catalog b" }] });
+  assert.equal((await knowledge(isolated, { ids: ["a"], query: "synthetic" })).status, 403);
+  assert.deepEqual(await (await knowledge(a, { ids: ["a"], query: "synthetic" })).json(), {
+    data: [{ title: "Synthetic source", content: "synthetic" }],
+  });
   const firstInfo = await get("api/server-info", a);
   assert.equal(firstInfo.status, 200);
   const aWorkspace = (await firstInfo.json()).workspaces[0].path;

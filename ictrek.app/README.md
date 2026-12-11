@@ -11,7 +11,8 @@ at commit `0f62283190` under its MIT license. The V-Office skill follows the
 same approach of applying the current user's credential at the gateway. The
 [VOS guide](runtime/README.en.md) covers the model connection menu, marketplace
 plugins, and links to MCPHub, HybRAG, Image Studio, AI Album and PhotoCraft.
-The guide also opens from inside the app.
+The guide also opens from inside the app. In a conversation, type `@` to
+select a HybRAG knowledge base or insert a bundled VOS app skill reference.
 
 The gateway precompresses the packaged JavaScript and CSS at image build time.
 Check first load through a slow VOS connection, including the visible reload
